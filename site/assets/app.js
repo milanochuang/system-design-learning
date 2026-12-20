@@ -53,8 +53,10 @@
     function move(btn, animate = true) {
       if (!btn) return;
       if (!animate) thumb.style.transition = "none";
-      thumb.style.width = btn.offsetWidth + "px";
-      thumb.style.transform = `translateX(${btn.offsetLeft - 2}px)`;
+      // 用 getBoundingClientRect 取得含小數的寬度與位置，避免 offsetWidth 取整造成 0.x px 的不切齊
+      const b = btn.getBoundingClientRect(), c = container.getBoundingClientRect();
+      thumb.style.width = b.width + "px";
+      thumb.style.transform = `translateX(${b.left - c.left - container.clientLeft + container.scrollLeft}px)`;
       if (!animate) { thumb.offsetHeight; thumb.style.transition = ""; }
     }
     function select(btn, fire = true, animate = true) {
@@ -66,7 +68,11 @@
     buttons().forEach((b) => { b.setAttribute("role", "tab"); b.addEventListener("click", () => select(b)); });
     const initial = buttons().find((b) => b.getAttribute("aria-selected") === "true") || buttons()[0];
     requestAnimationFrame(() => select(initial, false, false));
-    window.addEventListener("resize", () => move(buttons().find((b) => b.classList.contains("active")), false));
+    // 字型載入或尺寸改變後重新量測，避免指示塊與按鈕錯位
+    const remeasure = () => move(buttons().find((b) => b.classList.contains("active")), false);
+    window.addEventListener("resize", remeasure);
+    if (document.fonts?.ready) document.fonts.ready.then(remeasure);
+    if ("ResizeObserver" in window) new ResizeObserver(remeasure).observe(container);
     return {
       select: (value, fire = true) => { const b = buttons().find((x) => x.dataset.value === String(value)); if (b) select(b, fire); },
       refresh: () => move(buttons().find((b) => b.classList.contains("active")), false),
