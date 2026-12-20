@@ -46,7 +46,7 @@ jobs:
             echo "| --- | --- | --- |"
             node -e 'for (const w of JSON.parse(require("fs").readFileSync("_site/weeks.json","utf8"))) console.log(`| ${w.week} | ${w.title} | ${w.hasPage ? "✅" : "製作中（以筆記呈現）"} |`)'
             echo
-            echo "缺互動頁的週次可在本機用 Claude Code 依 CLAUDE.md 製作 site/weeks/week-NN.html 後推上來（npm run missing-pages 可列出清單）。"
+            echo "缺互動頁的週次：在本機 Claude Code 執行 /new-week N 產生 site/weeks/week-NN.html 並開 PR（npm run missing-pages 可列出清單）。"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/configure-pages@v5
