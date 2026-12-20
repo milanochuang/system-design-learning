@@ -4,3 +4,6 @@ site/weeks.json
 
 node_modules/
 .DS_Store
+
+# 書籍等 PDF 大檔不進版控
+*.pdf
