@@ -53,8 +53,9 @@
     function move(btn, animate = true) {
       if (!btn) return;
       if (!animate) thumb.style.transition = "none";
+      // offsetLeft 以容器內緣為準，已含 2px 內距，不需再修正
       thumb.style.width = btn.offsetWidth + "px";
-      thumb.style.transform = `translateX(${btn.offsetLeft - 2}px)`;
+      thumb.style.transform = `translateX(${btn.offsetLeft}px)`;
       if (!animate) { thumb.offsetHeight; thumb.style.transition = ""; }
     }
     function select(btn, fire = true, animate = true) {
@@ -66,7 +67,11 @@
     buttons().forEach((b) => { b.setAttribute("role", "tab"); b.addEventListener("click", () => select(b)); });
     const initial = buttons().find((b) => b.getAttribute("aria-selected") === "true") || buttons()[0];
     requestAnimationFrame(() => select(initial, false, false));
-    window.addEventListener("resize", () => move(buttons().find((b) => b.classList.contains("active")), false));
+    // 字型載入或尺寸改變後重新量測，避免指示塊與按鈕錯位
+    const remeasure = () => move(buttons().find((b) => b.classList.contains("active")), false);
+    window.addEventListener("resize", remeasure);
+    if (document.fonts?.ready) document.fonts.ready.then(remeasure);
+    if ("ResizeObserver" in window) new ResizeObserver(remeasure).observe(container);
     return {
       select: (value, fire = true) => { const b = buttons().find((x) => x.dataset.value === String(value)); if (b) select(b, fire); },
       refresh: () => move(buttons().find((b) => b.classList.contains("active")), false),
