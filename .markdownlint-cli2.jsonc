@@ -1,0 +1,18 @@
+{
+  // markdownlint 規則：https://github.com/DavidAnson/markdownlint#rules--aliases
+  "config": {
+    "default": true,
+    // 中文段落與表格常常很長，不限制行長
+    "MD013": false,
+    // 允許同名小標題出現在不同章節（例如每節都有「例子」）
+    "MD024": { "siblings_only": true },
+    // frontmatter 已有 title，內文仍以 # 標題開頭
+    "MD025": { "front_matter_title": "" },
+    // 允許全形標點結尾的標題（例如「：」）
+    "MD026": false,
+    // 允許少量行內 HTML（互動網頁可能需要）
+    "MD033": false
+  },
+  "globs": ["**/*.md"],
+  "ignores": ["node_modules/**", "_site/**"]
+}
