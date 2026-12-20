@@ -1,1 +1,6 @@
+# 建置產出（由 scripts/build-manifest.mjs 產生，GitHub Actions 部署）
+_site/
+site/weeks.json
+
+node_modules/
 .DS_Store
