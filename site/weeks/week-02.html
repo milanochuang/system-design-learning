@@ -36,8 +36,8 @@
     .myth.on .fix { display: block; animation: pop 0.3s var(--spring); }
     .myth .tap { margin-top: auto; font-size: 11.5px; color: var(--accent); }
 
-    .tables { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-    @media (max-width: 640px) { .tables { grid-template-columns: repeat(2, 1fr); } }
+    .tables { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 640px) { .tables { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .dbbox { border-radius: 12px; background: var(--card-2); padding: 10px 12px; min-height: 112px; transition: box-shadow 0.3s; }
     .dbbox h5 { margin: 0 0 8px; font-size: 12.5px; }
     .dbbox .tbl { display: flex; align-items: center; gap: 6px; font: 600 12px var(--mono); padding: 5px 8px; border-radius: 7px; background: var(--card); box-shadow: var(--shadow-card); margin-bottom: 5px; transition: opacity 0.4s, transform 0.4s var(--spring); }
@@ -76,8 +76,8 @@
     .step-text.bad { background: color-mix(in srgb, var(--red) 12%, transparent); }
     .step-text.good { background: color-mix(in srgb, var(--green) 13%, transparent); }
 
-    .spof { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
-    @media (max-width: 640px) { .spof { grid-template-columns: repeat(2, 1fr); } }
+    .spof { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+    @media (max-width: 640px) { .spof { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .spof button { border: 0; cursor: pointer; border-radius: 12px; padding: 12px 8px; background: var(--card-2); font: inherit; color: inherit; transition: transform 0.2s var(--spring), box-shadow 0.2s; }
     .spof button:hover { transform: translateY(-2px); }
     .spof button .ico { font-size: 22px; display: block; }
@@ -105,8 +105,8 @@
     .dbs2 .row b { font-family: var(--mono); }
     .dbs2 .row.serve { box-shadow: 0 0 0 2px var(--accent); }
 
-    .shard-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-    @media (max-width: 560px) { .shard-grid { grid-template-columns: repeat(2, 1fr); } }
+    .shard-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 560px) { .shard-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .shard { border-radius: 12px; background: var(--card-2); padding: 10px; min-height: 120px; }
     .shard h5 { margin: 0 0 6px; font-size: 12.5px; display: flex; justify-content: space-between; }
     .shard h5 small { font: 600 11px var(--mono); color: var(--text-2); }
@@ -115,8 +115,9 @@
     .shard .bar2 { height: 8px; border-radius: 4px; background: var(--fill); overflow: hidden; margin-top: 8px; }
     .shard .bar2 i { display: block; height: 100%; border-radius: 4px; transition: width 0.4s var(--ease); }
 
-    .dotgrid { display: grid; grid-template-columns: repeat(25, 1fr); gap: 3px; }
-    .dotgrid i { aspect-ratio: 1; border-radius: 50%; background: var(--fill-2); transition: background 0.4s; }
+    /* 圓點用 padding-bottom 做正方形（不靠 aspect-ratio），寬度上限避免大螢幕圓點過大；iPad Safari 曾因 aspect-ratio 撐開格子而溢出 */
+    .dotgrid { display: grid; grid-template-columns: repeat(25, minmax(0, 1fr)); gap: 3px; width: 100%; max-width: 640px; margin: 0 auto; }
+    .dotgrid i { display: block; width: 100%; height: 0; padding-bottom: 100%; min-width: 0; border-radius: 50%; background: var(--fill-2); transition: background 0.4s; }
     .dotgrid i.mv { background: var(--red); }
     .dotgrid i.st { background: var(--green); }
 
