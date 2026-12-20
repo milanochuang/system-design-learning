@@ -44,7 +44,7 @@ source: https://...     # 選填，原始資料連結
 ```
 
 - 頁籤依 `week` 由小到大排序，標籤文字為「第 N 週」，滑過或副標顯示 `title`。
-- 筆記可使用表格、程式碼區塊與 Mermaid 圖；網頁要能正確呈現這些內容。
+- 筆記可使用表格、程式碼區塊與 Mermaid 圖（GitHub 會直接顯示 Mermaid）。網頁要能正確呈現表格與程式碼；Mermaid 圖在互動頁要改畫成 SVG（見第 2 節「圖表」）。
 
 ## 2. 網頁設計：macOS 設計語言
 
@@ -58,6 +58,11 @@ source: https://...     # 選填，原始資料連結
 - **元件**：圓角卡片、柔和陰影、macOS 風格按鈕、開關（toggle）、彈出提示（popover）、工作表（sheet）對話框。
 - **動畫**：使用接近系統的緩動曲線（例如 `cubic-bezier(0.25, 0.1, 0.25, 1)`），時間 200–400ms；尊重 `prefers-reduced-motion`，開啟時關閉非必要動畫。
 - 共用樣式與元件一律放在 `site/assets/`，各週頁面不要重複定義。
+- **圖表**：架構圖、流程圖、循序圖一律在頁面裡手刻 inline SVG，不依賴外部函式庫。
+  - 外層用 `<figure class="diagram">`，`<svg>` 設 `viewBox`、`role="img"`，並附 `<title>` 與 `<desc>` 用文字描述整張圖。
+  - 使用 `site/assets/macos.css` 的 `.dg-*` class 上色（`.dg-box`、`.dg-db`、`.dg-text`、`.dg-edge`、`.dg-label` 等），不要寫死顏色，這樣深色模式會自動正確。
+  - 節點包在 `<g class="dg-node" data-k="…">` 裡，互動元件可以加上 `.hl`、`.hl-ok`、`.hl-bad` 高亮節點，讓圖跟著操作變化。
+  - 共用 CSS 的 class 名稱不要用 `node`、`edge`、`label` 這類通用字，互動舞台的元件一律限定在 `.stage` 內，避免和其他 SVG 撞名。
 
 ## 3. 內容設計：互動優先，以幫助理解為最高目的
 
@@ -79,7 +84,7 @@ source: https://...     # 選填，原始資料連結
 ### 技術限制
 
 - 純 HTML／CSS／JavaScript，不使用需要建置的框架（React、Vue、bundler 等），讓成員直接開檔案就能預覽。
-- 允許從 CDN 載入少量函式庫，例如 Mermaid（圖表）、marked（markdown 渲染）；請鎖定版本號。
+- 允許從 CDN 載入少量函式庫，例如 marked（markdown 渲染）；請鎖定版本號。**不要使用 Mermaid 或其他會在瀏覽器量測文字來排版的圖表函式庫**：它們在 iframe、隱藏區塊和全站 CSS 互相影響下很容易排版失敗。
 - 每週頁面 `site/weeks/week-NN.html` 必須能獨立開啟，也能被 `index.html` 以 iframe 載入。
 
 ## 4. CI/CD：新筆記自動變成新頁籤

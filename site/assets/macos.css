@@ -255,10 +255,31 @@ pre:hover .copy-btn, pre .copy-btn:focus { opacity: 1; }
 .reveal.in { opacity: 1; transform: none; }
 
 /* Mermaid 容器 */
-.mermaid-box { background: var(--card); border-radius: var(--r-l); box-shadow: var(--shadow-card); padding: 18px; margin: 16px 0; overflow-x: auto; text-align: center; }
-.mermaid-box .mermaid { opacity: 0; transition: opacity 0.4s; }
-.mermaid-box .mermaid[data-processed="true"], .mermaid-box .mermaid.rendered { opacity: 1; }
-.mermaid-box .caption { font-size: 12px; color: var(--text-3); margin-top: 8px; }
+/* ---------- 圖表：手刻 inline SVG（不依賴外部函式庫）----------
+   用法：<figure class="diagram"><svg viewBox="…" role="img" aria-labelledby="…">…</svg><figcaption>…</figcaption></figure>
+   顏色全部取自 CSS 變數，自動支援深淺色。常用 class：
+   .dg-box（方框 rect）、.dg-db（資料庫圓柱 path）、.dg-text（節點文字）、.dg-sub（小字）
+   .dg-edge（實線箭頭）、.dg-edge.dashed（虛線）、.dg-label（線上的標籤，自帶底色描邊）
+   .dg-node.hl-bad／.hl-ok／.hl（以 JS 加上，用來高亮節點） */
+.diagram { background: var(--card); border-radius: var(--r-l); box-shadow: var(--shadow-card); padding: 18px; margin: 16px 0; overflow-x: auto; text-align: center; }
+.diagram svg { display: block; width: 100%; min-width: 560px; height: auto; margin: 0 auto; font-family: var(--font); }
+.diagram figcaption, .diagram .caption { font-size: 12px; color: var(--text-3); margin-top: 8px; }
+.dg-box, .dg-db { fill: var(--card-2); stroke: var(--accent); stroke-width: 1.5; transition: fill 0.3s, stroke 0.3s, stroke-width 0.3s; }
+.dg-db-top { fill: none; stroke: var(--accent); stroke-width: 1.5; transition: stroke 0.3s; }
+.dg-note { fill: color-mix(in srgb, var(--yellow) 22%, var(--card)); stroke: color-mix(in srgb, var(--yellow) 70%, var(--text-3)); stroke-width: 1; }
+.dg-text { fill: var(--text); font-size: 15px; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
+.dg-sub { fill: var(--text-2); font-size: 12px; text-anchor: middle; dominant-baseline: central; }
+.dg-edge { stroke: var(--text-2); stroke-width: 1.5; fill: none; }
+.dg-edge.dashed { stroke-dasharray: 6 5; }
+.dg-arrow { fill: var(--text-2); }
+.dg-life { stroke: var(--accent); stroke-width: 1.5; opacity: 0.5; }
+.dg-label { fill: var(--text-2); font-size: 13px; text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: var(--card); stroke-width: 6px; stroke-linejoin: round; }
+.dg-node.hl .dg-box, .dg-node.hl .dg-db { fill: color-mix(in srgb, var(--accent) 16%, var(--card)); stroke-width: 3; }
+.dg-node.hl-bad .dg-box, .dg-node.hl-bad .dg-db { fill: color-mix(in srgb, var(--red) 16%, var(--card)); stroke: var(--red); stroke-width: 3; }
+.dg-node.hl-bad .dg-db-top { stroke: var(--red); }
+.dg-node.hl-ok .dg-box, .dg-node.hl-ok .dg-db { fill: color-mix(in srgb, var(--green) 16%, var(--card)); stroke: var(--green); stroke-width: 3; }
+.dg-node.hl-ok .dg-db-top { stroke: var(--green); }
+.diagram-note { font-size: 13px; color: var(--text-2); margin-bottom: 4px; }
 
 /* 已讀勾選 */
 .done-check { display: inline-flex; align-items: center; gap: 8px; margin-top: 18px; font-size: 13px; color: var(--text-2); cursor: pointer; user-select: none; }

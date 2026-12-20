@@ -1,16 +1,15 @@
 /* =========================================================
    系統設計讀書會：共用 JS
    - SD.initShell()：外殼 index.html（週頁籤、iframe、主題）
-   - SD.initWeek()：每週互動頁（目錄、捲動定位、Mermaid、複製程式碼、進度）
+   - SD.initWeek()：每週互動頁（目錄、捲動定位、複製程式碼、進度）
    純原生 JS，不需建置工具。
    ========================================================= */
 (function () {
   "use strict";
 
-  const MERMAID_URL = "https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.esm.min.mjs";
   const MARKED_URL = "https://cdn.jsdelivr.net/npm/marked@18.4.2/lib/marked.esm.js";
   const THEME_KEY = "sd-theme"; // auto | light | dark
-  // CDN 版本已鎖定（CLAUDE.md 要求）；升級時請一併實測 Mermaid 與筆記備援渲染
+  // CDN 版本已鎖定（CLAUDE.md 要求）；網站不再使用 Mermaid，互動頁的圖一律用 inline SVG（見 CLAUDE.md）
 
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -94,47 +93,10 @@
     toastTimer = setTimeout(() => t.classList.remove("show"), ms);
   }
 
-  /* ---------- Mermaid ---------- */
-  let mermaidMod = null;
-  let mermaidQueue = Promise.resolve();
-  // 依序渲染，避免切換主題時與初次渲染同時進行
-  function renderMermaid(root = document) {
-    mermaidQueue = mermaidQueue.then(() => doRenderMermaid(root));
-    return mermaidQueue;
-  }
-  async function doRenderMermaid(root) {
-    const nodes = $$(".mermaid", root);
-    if (!nodes.length) return;
-    nodes.forEach((n) => { if (!n.dataset.src) n.dataset.src = n.textContent.trim(); });
-    try {
-      if (!mermaidMod) mermaidMod = (await import(MERMAID_URL)).default;
-      const dark = isDark();
-      mermaidMod.initialize({
-        startOnLoad: false,
-        theme: dark ? "dark" : "default",
-        fontFamily: getComputedStyle(document.body).fontFamily,
-        themeVariables: dark
-          ? { primaryColor: "#2c2c2e", primaryBorderColor: "#0a84ff", lineColor: "#8e8e93", actorBkg: "#2c2c2e", actorBorder: "#0a84ff", noteBkgColor: "#3a3a3c", noteTextColor: "#f5f5f7" }
-          : { primaryColor: "#f5f5f7", primaryBorderColor: "#007aff", lineColor: "#8e8e93", actorBkg: "#ffffff", actorBorder: "#007aff", noteBkgColor: "#fff8e1", noteTextColor: "#1d1d1f" },
-        sequence: { useMaxWidth: true, mirrorActors: false },
-      });
-      for (const n of nodes) {
-        n.removeAttribute("data-processed");
-        n.innerHTML = "";
-        n.textContent = n.dataset.src;
-      }
-      await mermaidMod.run({ nodes });
-      nodes.forEach((n) => n.classList.add("rendered"));
-    } catch (err) {
-      console.warn("Mermaid 載入失敗，改顯示原始碼", err);
-      nodes.forEach((n) => { n.innerHTML = ""; n.append(el("pre", {}, n.dataset.src)); n.classList.add("rendered"); });
-    }
-  }
-
   /* ---------- 程式碼複製按鈕 ---------- */
   function addCopyButtons(root = document) {
     $$("pre", root).forEach((pre) => {
-      if (pre.closest(".mermaid") || $(".copy-btn", pre)) return;
+      if ($(".copy-btn", pre)) return;
       const btn = el("button", { class: "btn copy-btn", type: "button" }, "複製");
       btn.addEventListener("click", async () => {
         const code = $("code", pre)?.innerText ?? pre.innerText.replace(/複製$/, "");
@@ -269,17 +231,11 @@
 
     addCopyButtons();
     revealOnScroll();
-    renderMermaid();
 
-    // 外殼切換主題時同步
+    // 外殼切換主題時同步（圖表用 CSS 變數上色，會自動跟著換色）
     window.addEventListener("message", (e) => {
-      if (e.data && e.data.type === "sd-theme") {
-        const before = isDark();
-        applyTheme(e.data.theme);
-        if (isDark() !== before) renderMermaid();
-      }
+      if (e.data && e.data.type === "sd-theme") applyTheme(e.data.theme);
     });
-    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (getTheme() === "auto") renderMermaid(); });
   }
 
   /* ---------- 外殼：週頁籤 ---------- */
@@ -323,15 +279,14 @@
       tpl.innerHTML = html;
       $$("script, iframe, object, embed", tpl.content).forEach((n) => n.remove());
       $$("*", tpl.content).forEach((n) => [...n.attributes].forEach((a) => { if (/^on/i.test(a.name)) n.removeAttribute(a.name); }));
+      // 筆記裡的 Mermaid 圖在 GitHub 上會直接顯示；網站備援版只顯示原始碼，互動版會改畫成 SVG
       $$("pre > code.language-mermaid", tpl.content).forEach((code) => {
-        const box = el("div", { class: "mermaid-box" }, el("div", { class: "mermaid" }, code.textContent));
-        code.parentElement.replaceWith(box);
+        code.parentElement.before(el("p", { class: "diagram-note" }, "📊 這是一張圖表的原始碼，互動版完成後會畫成圖；也可以在 GitHub 上查看筆記。"));
       });
       wrap.innerHTML = "";
       wrap.append(el("article", {}, el("span", { class: "wip" }, "互動版製作中 · 以下為筆記原文"), tpl.content));
       $$("table", wrap).forEach((t) => t.replaceWith(el("div", { class: "table-wrap" }, t.cloneNode(true))));
       addCopyButtons(wrap);
-      renderMermaid(wrap);
     } catch (err) {
       wrap.innerHTML = "";
       wrap.append(el("div", { class: "empty-state" }, el("div", {}, el("p", {}, "找不到這週的筆記。"), el("p", { style: { fontSize: "13px" } }, entry.note))));
@@ -381,11 +336,10 @@
         applyTheme(v);
         const f = $("iframe", mount);
         f?.contentWindow?.postMessage({ type: "sd-theme", theme: v }, "*");
-        if (!f) renderMermaid(mount);
       });
       tseg.select(getTheme(), false);
     }
   }
 
-  window.SD = { $, $$, el, sleep, segmented, toast, renderMermaid, addCopyButtons, revealOnScroll, initWeek, initShell, isDark, applyTheme, reducedMotion, logTo, fly, takeaways, finalQuiz };
+  window.SD = { $, $$, el, sleep, segmented, toast, addCopyButtons, revealOnScroll, initWeek, initShell, isDark, applyTheme, reducedMotion, logTo, fly, takeaways, finalQuiz };
 })();
