@@ -7,9 +7,10 @@
 (function () {
   "use strict";
 
-  const MERMAID_URL = "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
-  const MARKED_URL = "https://cdn.jsdelivr.net/npm/marked@15/lib/marked.esm.js";
+  const MERMAID_URL = "https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.esm.min.mjs";
+  const MARKED_URL = "https://cdn.jsdelivr.net/npm/marked@18.4.2/lib/marked.esm.js";
   const THEME_KEY = "sd-theme"; // auto | light | dark
+  // CDN 版本已鎖定（CLAUDE.md 要求）；升級時請一併實測 Mermaid 與筆記備援渲染
 
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
