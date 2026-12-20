@@ -24,7 +24,8 @@ scripts/build-manifest.mjs # 建置時從 notes/ 產生 weeks.json（Node，零�
 _site/                    # 建置產物（site/ + notes/ + weeks.json），已 gitignore
 .github/workflows/
   deploy.yml              # 推到 master 時建置並部署 Pages
-  new-week.yml            # 偵測新筆記，請 Claude 產生互動頁並開 PR
+.claude/commands/
+  new-week.md             # /new-week N：在本機請 Claude 產生第 N 週互動頁
 ```
 
 ### 筆記格式
@@ -89,9 +90,11 @@ source: https://...     # 選填，原始資料連結
    - 執行 `npm run build`（`node scripts/build-manifest.mjs`），讀取 `notes/` 中所有非底線開頭的 `week_NN.md` 的 frontmatter，產生 `weeks.json`（欄位：`week`、`title`、`date`、`note`、`page`、`hasPage`）。
    - 把 `site/`、`notes/` 與 `weeks.json` 組成 `_site/`，使用 `actions/deploy-pages` 部署。`weeks.json` 與 `_site/` 不進版控。
    - 若某週還沒有互動頁（`hasPage: false`），外殼直接用 marked 渲染該週筆記，並標示「互動版製作中」。這樣新筆記一推上去，新頁籤就會出現。
-2. **產生互動頁（`new-week.yml`）**：當 `notes/` 新增或修改筆記，且對應的 `site/weeks/week-NN.html` 不存在時，使用 `anthropics/claude-code-action` 依本檔規範產生互動頁，並開 PR 給讀書會成員審閱。合併後由部署流程上線。
-   - 需要在 repo Secrets 設定 `ANTHROPIC_API_KEY`。
-   - 筆記內容有大幅修改時，可在 PR 或 issue 留言 `@claude 更新第 N 週互動頁` 觸發更新。
+2. **產生互動頁（在本機用 Claude Code，不需要 API key）**：互動頁由成員在自己電腦上的 Claude Code 產生，CI 不呼叫 Claude。
+   - 在 repo 根目錄開啟 Claude Code，輸入 `/new-week N`（或直接說「依 CLAUDE.md 產生第 N 週互動頁」）。
+   - Claude 讀取 `notes/week_NN.md`，依本檔第 2、3 節產生 `site/weeks/week-NN.html`，在本機建置預覽後，開新分支、commit 並推上去、開 PR。
+   - 合併到 `master` 後由部署流程上線。在互動頁完成前，新筆記已經以 markdown 備援版出現在新頁籤。
+   - 筆記內容大幅修改時，同樣在本機請 Claude「更新第 N 週互動頁」。
 
 ## 5. 工作方式
 
