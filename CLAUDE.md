@@ -51,7 +51,7 @@ source: https://...     # 選填，原始資料連結
 整個網站看起來要像一個 macOS 應用程式視窗。
 
 - **視窗外殼**：圓角視窗、左上角紅黃綠三顆交通號誌按鈕、半透明毛玻璃標題列（`backdrop-filter: blur()`）。
-- **頁籤**：使用 macOS 風格的分段控制（segmented control）或 Safari 式分頁列，每週一個頁籤，網址 hash 為 `#week-N`，可直接分享連結。
+- **頁籤**：使用 macOS 風格的分段控制（segmented control）或 Safari 式分頁列，每週一個頁籤，網址 hash 為 `#week-N`，可直接分享連結。網址沒有指定週次時，預設顯示第 1 週。
 - **側邊欄**：每週頁面左側為章節目錄（類似 Finder／備忘錄側邊欄），點擊捲動到對應段落並高亮目前章節。
 - **字體**：`-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang TC", "Noto Sans TC", sans-serif`；程式碼用 `"SF Mono", Menlo, monospace`。
 - **色彩**：以 CSS 變數定義，強調色用 macOS 系統藍 `#007AFF`；同時支援淺色與深色模式（`prefers-color-scheme`），並提供手動切換。
