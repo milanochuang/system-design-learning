@@ -6,6 +6,7 @@ on:
   push:
     branches: [master]
     paths:
+      - "markdown/**"
       - "notes/**"
       - "week_*.md"
       - "site/**"

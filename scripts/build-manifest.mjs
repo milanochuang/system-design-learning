@@ -8,7 +8,7 @@
 //   node scripts/build-manifest.mjs --missing       # 只輸出「有筆記但沒有互動頁」的週次（JSON 陣列），給 new-week workflow 用
 //
 // 規則（與 CLAUDE.md 一致）：
-//   - 筆記：notes/week_NN.md（也接受不補零與根目錄的 week_N.md，方便過渡期）
+//   - 筆記：markdown/week_N.md 或 notes/week_NN.md（補零與否皆可；也接受根目錄）
 //   - 底線開頭的檔案（例如 notes/_template.md）是範本，略過
 //   - week/title 取自 YAML frontmatter；沒有時，week 取檔名數字、title 取第一個 # 標題
 //   - 互動頁：site/weeks/week-NN.html（也接受 week-N.html）；都不存在時 hasPage=false，外殼會用 marked 渲染筆記
@@ -18,7 +18,8 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const NOTES_DIR = 'notes';
+// 筆記資料夾：markdown/（目前 repo 使用）與 notes/ 都支援；同一週兩邊都有時，以清單後面的為準
+const NOTE_DIRS = ['markdown', 'notes'];
 const SITE_DIR = 'site';
 const NOTE_RE = /^week_(\d+)\.md$/i;
 
@@ -70,15 +71,15 @@ function unquote(s) {
 
 function findNotes() {
   const found = new Map(); // week -> { path, file }
-  // 根目錄先掃，notes/ 後掃，同一週以 notes/ 為準
-  for (const dir of ['.', NOTES_DIR]) {
+  // 根目錄先掃，筆記資料夾後掃，同一週以後掃到的為準
+  for (const dir of ['.', ...NOTE_DIRS]) {
     const abs = join(ROOT, dir);
     if (!existsSync(abs)) continue;
     for (const file of readdirSync(abs)) {
       if (file.startsWith('_')) continue;
       const m = file.match(NOTE_RE);
       if (!m) continue;
-      found.set(`${dir}/${file}`, { rel: dir === '.' ? file : `${dir}/${file}`, file, fileWeek: Number(m[1]) });
+      found.set(`${dir}/${file}`, { rel: dir === '.' ? file : `${dir}/${file}`, dir, file, fileWeek: Number(m[1]) });
     }
   }
   return [...found.values()];
@@ -99,7 +100,7 @@ function buildEntries() {
     const entry = {
       week,
       title,
-      note: `notes/${note.file}`, // 相對於網站根目錄；部署時 notes/ 會被複製進去
+      note: `${note.dir === '.' ? 'notes' : note.dir}/${note.file}`, // 相對於網站根目錄；部署時筆記資料夾會被複製進去
       page: existing || candidates[0],
       hasPage: Boolean(existing),
     };
@@ -109,10 +110,7 @@ function buildEntries() {
     entry.source = note.rel; // repo 內的原始路徑，供 workflow 與除錯用
 
     const prev = byWeek.get(week);
-    if (prev && prev.source.startsWith(`${NOTES_DIR}/`) && !note.rel.startsWith(`${NOTES_DIR}/`)) continue;
-    if (prev && prev.source.startsWith(`${NOTES_DIR}/`)) {
-      console.warn(`⚠️  第 ${week} 週有兩份筆記：${prev.source}、${note.rel}；使用後者`);
-    }
+    if (prev) console.warn(`⚠️  第 ${week} 週有兩份筆記：${prev.source}、${note.rel}；使用後者`);
     byWeek.set(week, entry);
   }
   return [...byWeek.values()].sort((a, b) => a.week - b.week);
@@ -143,13 +141,13 @@ if (dist) {
   }
   rmSync(out, { recursive: true, force: true });
   cpSync(join(ROOT, SITE_DIR), out, { recursive: true, filter: (src) => !src.endsWith('/weeks.json') });
-  mkdirSync(join(out, 'notes'), { recursive: true });
-  // 筆記資料夾整個複製（含圖片等相對引用的資源），範本檔除外
-  if (existsSync(join(ROOT, NOTES_DIR))) {
-    cpSync(join(ROOT, NOTES_DIR), join(out, 'notes'), { recursive: true, filter: (src) => !/[\\/]_[^\\/]*$/.test(src) });
+  // 筆記資料夾整個複製（含圖片等相對引用的資源），範本檔與 PDF 等大檔除外
+  for (const dir of NOTE_DIRS) {
+    if (!existsSync(join(ROOT, dir))) continue;
+    cpSync(join(ROOT, dir), join(out, dir), { recursive: true, filter: (src) => !/[\\/]_[^\\/]*$/.test(src) && !/\.pdf$/i.test(src) });
   }
-  // 過渡期：根目錄的 week_N.md 也複製進 notes/
-  for (const e of entries) if (!e.source.startsWith(`${NOTES_DIR}/`)) cpSync(join(ROOT, e.source), join(out, e.note));
+  // 根目錄的 week_N.md 複製到 notes/
+  for (const e of entries) if (e.source !== e.note) { mkdirSync(dirname(join(out, e.note)), { recursive: true }); cpSync(join(ROOT, e.source), join(out, e.note)); }
   writeFileSync(join(out, 'weeks.json'), manifest);
   writeFileSync(join(out, '.nojekyll'), '');
   console.log(`✅ ${dist}/：${summary}`);
