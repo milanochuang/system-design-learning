@@ -196,7 +196,7 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border-radius
 .progress-bar > i { display: block; height: 100%; width: 0; background: var(--green); border-radius: 3px; transition: width 0.6s var(--spring); }
 
 .main { min-width: 0; padding: 36px clamp(18px, 5vw, 64px) 120px; }
-.main > * { max-width: 920px; margin-left: auto; margin-right: auto; }
+.main > * { max-width: none; } /* 內容填滿整個頁面寬度 */
 
 @media (max-width: 860px) {
   .week-layout { grid-template-columns: 1fr; }
@@ -272,7 +272,7 @@ pre:hover .copy-btn, pre .copy-btn:focus { opacity: 1; }
 
 /* Markdown 備援渲染（沒有互動頁的週） */
 .md-fallback { padding: 36px clamp(18px, 5vw, 64px) 120px; }
-.md-fallback > article { max-width: 860px; margin: 0 auto; }
+.md-fallback > article { max-width: none; }
 .md-fallback .wip { display: inline-block; font-size: 12px; padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--orange) 15%, transparent); color: var(--orange); font-weight: 600; margin-bottom: 8px; }
 .md-fallback h1 { font-size: 34px; letter-spacing: -0.02em; line-height: 1.2; }
 .md-fallback h2 { margin-top: 40px; }
