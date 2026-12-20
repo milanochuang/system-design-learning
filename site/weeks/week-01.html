@@ -7,34 +7,9 @@
   <link rel="stylesheet" href="../assets/macos.css">
   <style>
     /* ===== 本週專用元件樣式 ===== */
-    .stage { position: relative; width: 100%; aspect-ratio: 16 / 8; min-height: 260px; max-height: 420px; background: var(--card-2); border-radius: var(--r-m); overflow: hidden; box-shadow: inset 0 0 0 0.5px var(--separator); }
-    .stage svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-    .stage svg.wires line { stroke: var(--text-3); stroke-width: 0.35; stroke-dasharray: 1.2 1; vector-effect: none; }
-    .stage svg.wires line.on { stroke: var(--accent); stroke-dasharray: none; }
-    .node { position: absolute; transform: translate(-50%, -50%); width: 120px; text-align: center; padding: 10px 8px; border-radius: 12px; background: var(--card); box-shadow: var(--shadow-card); transition: box-shadow 0.3s, transform 0.3s var(--spring), opacity 0.3s, filter 0.3s; }
-    .node .ico { font-size: 28px; line-height: 1.1; }
-    .node .name { font-weight: 600; font-size: 13px; }
-    .node .sub { font-size: 11px; color: var(--text-2); font-family: var(--mono); min-height: 1.4em; }
-    .node.glow { box-shadow: 0 0 0 2px var(--accent), 0 6px 20px color-mix(in srgb, var(--accent) 35%, transparent); transform: translate(-50%, -50%) scale(1.06); }
-    .node.down { filter: grayscale(1); opacity: 0.5; }
-    .node.down::after { content: "✕ 故障"; position: absolute; top: -10px; right: -10px; background: var(--red); color: #fff; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px; }
-    .node.err { animation: shake 0.4s; box-shadow: 0 0 0 2px var(--red); }
-    .node.ok { box-shadow: 0 0 0 2px var(--green); }
-    .packet { position: absolute; transform: translate(-50%, -50%); padding: 4px 10px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 40%, transparent); opacity: 0; pointer-events: none; z-index: 5; font-family: var(--mono); max-width: 46%; overflow: hidden; text-overflow: ellipsis; }
-    .packet.show { opacity: 1; }
-    .packet.red { background: var(--red); box-shadow: 0 4px 12px color-mix(in srgb, var(--red) 40%, transparent); }
-    .packet.green { background: var(--green); }
     .cache-chip { position: absolute; left: 50%; transform: translateX(-50%); bottom: 10px; font-size: 11.5px; padding: 3px 10px; border-radius: 999px; background: var(--fill); color: var(--text-2); font-family: var(--mono); transition: background 0.3s; }
     .cache-chip.hit { background: color-mix(in srgb, var(--green) 20%, transparent); color: var(--text); }
 
-    .log { margin-top: 12px; font-size: 13px; max-height: 210px; overflow-y: auto; display: grid; gap: 6px; }
-    .log div { padding: 7px 12px; border-radius: 8px; background: var(--card-2); animation: pop 0.3s var(--spring); display: flex; gap: 10px; align-items: baseline; }
-    .log div b { font-family: var(--mono); color: var(--accent); font-size: 12px; min-width: 1.6em; }
-    .log div.bad { background: color-mix(in srgb, var(--red) 12%, transparent); }
-    .log div.bad b { color: var(--red); }
-    .log div.good { background: color-mix(in srgb, var(--green) 14%, transparent); }
-    .log div.good b { color: var(--green); }
-    .controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
 
     .comp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
     @media (min-width: 1280px) { .comp-grid { grid-template-columns: repeat(6, 1fr); } }
@@ -90,12 +65,6 @@
     .srv.down { filter: grayscale(1); opacity: 0.45; }
     .srv.down::after { content: "重啟中…"; position: absolute; top: -9px; left: 50%; transform: translateX(-50%); background: var(--red); color: #fff; font-size: 10px; padding: 2px 6px; border-radius: 999px; white-space: nowrap; }
     .lb { width: 100%; text-align: center; font-size: 12px; font-weight: 600; padding: 6px; border-radius: 8px; background: color-mix(in srgb, var(--purple) 15%, transparent); color: var(--purple); animation: pop 0.4s var(--spring); }
-    .stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 12px; }
-    .stat { background: var(--card-2); border-radius: 10px; padding: 10px 12px; }
-    .stat .k { font-size: 11.5px; color: var(--text-2); }
-    .stat .v { font: 700 18px var(--mono); }
-    .stat.bad .v { color: var(--red); }
-    .stat.good .v { color: var(--green); }
 
     .evo { display: grid; gap: 8px; }
     .evo-item { display: grid; grid-template-columns: 30px 1fr auto; gap: 12px; align-items: center; padding: 10px 14px; border-radius: 12px; background: var(--card-2); animation: pop 0.4s var(--spring); }
@@ -104,13 +73,6 @@
     .evo-item .c { font-weight: 600; font-size: 14px; }
     .evo-item .chip { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 600; white-space: nowrap; }
 
-    .q-list { display: grid; gap: 10px; }
-    .q-item { padding: 12px 14px; border-radius: 12px; background: var(--card-2); transition: background 0.3s; }
-    .q-item .q-text { font-weight: 500; margin-bottom: 8px; }
-    .q-item .q-ans { font-size: 13.5px; color: var(--text-2); margin-top: 8px; animation: pop 0.3s var(--spring); }
-    .q-item.correct { background: color-mix(in srgb, var(--green) 13%, transparent); }
-    .q-item.wrong { background: color-mix(in srgb, var(--orange) 13%, transparent); }
-    .q-item .btn.picked { box-shadow: 0 0 0 2px var(--text); }
 
     .model-view { min-height: 230px; animation: pop 0.35s var(--spring); }
     .doc-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
@@ -131,18 +93,9 @@
     .reads .ok { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
     .reads .no { background: color-mix(in srgb, var(--red) 15%, transparent); color: var(--red); text-decoration: line-through; }
 
-    .bars { display: grid; gap: 10px; }
-    .bar-row { display: grid; grid-template-columns: 110px 1fr 90px; gap: 10px; align-items: center; font-size: 13px; }
-    .bar-track { height: 22px; border-radius: 6px; background: var(--fill); overflow: hidden; position: relative; }
-    .bar-track i { display: block; height: 100%; border-radius: 6px; transition: width 0.5s var(--spring); }
-    .bar-row .v { font: 600 13px var(--mono); text-align: right; }
 
     .poly { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
     @media (max-width: 640px) { .poly { grid-template-columns: 1fr; } }
-    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-    .chip-btn { border: 0; cursor: pointer; font: 500 13px var(--font); padding: 7px 12px; border-radius: 999px; background: var(--fill); color: var(--text); transition: transform 0.2s var(--spring), background 0.2s; }
-    .chip-btn:hover { transform: translateY(-1px); }
-    .chip-btn.sel { background: var(--accent); color: #fff; }
     .dbcard { padding: 12px 14px; border-radius: 12px; background: var(--card-2); margin-bottom: 8px; transition: box-shadow 0.3s, transform 0.3s var(--spring); }
     .dbcard.hit { box-shadow: 0 0 0 2px var(--accent); transform: translateX(6px); }
     .dbcard .t { font-weight: 600; }
@@ -179,18 +132,7 @@
     .flip .back { background: var(--card); box-shadow: var(--shadow-card); transform: rotateY(180deg); font-size: 13.5px; }
     .flip .back b { display: block; margin-bottom: 4px; }
 
-    .takeaways details { background: var(--card); border-radius: 12px; box-shadow: var(--shadow-card); margin-bottom: 8px; overflow: hidden; }
-    .takeaways summary { cursor: pointer; padding: 12px 16px; font-weight: 600; list-style: none; display: flex; gap: 12px; align-items: center; }
-    .takeaways summary::-webkit-details-marker { display: none; }
-    .takeaways summary .n { width: 24px; height: 24px; border-radius: 7px; background: var(--purple); color: #fff; display: grid; place-items: center; font-size: 12px; flex-shrink: 0; }
-    .takeaways summary::after { content: "›"; margin-left: auto; font-size: 20px; color: var(--text-3); transition: transform 0.3s var(--spring); }
-    .takeaways details[open] summary::after { transform: rotate(90deg); }
-    .takeaways details > div { padding: 0 16px 14px 52px; color: var(--text-2); font-size: 14px; animation: pop 0.3s var(--ease); }
 
-    .key-card { margin-top: 20px; }
-    .key-card ol { margin: 0; padding-left: 1.3em; display: grid; gap: 4px; font-size: 14.5px; }
-    .supp { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--teal) 18%, transparent); color: var(--teal); vertical-align: middle; margin-left: 6px; }
-    .score { font: 700 28px var(--mono); }
   </style>
 </head>
 <body data-week="week-01">

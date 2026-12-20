@@ -1,0 +1,1246 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>第 2 週 · Database Replication</title>
+  <link rel="stylesheet" href="../assets/macos.css">
+  <style>
+    /* ===== 本週專用元件樣式（共用的 stage、node、packet、log、stat、quiz 在 macos.css）===== */
+    .stage.tall { aspect-ratio: 16 / 9; max-height: 460px; }
+    .node .ver { display: inline-block; margin-top: 4px; font: 600 11px var(--mono); padding: 1px 8px; border-radius: 999px; background: var(--fill); }
+    .node .ver.stale { background: color-mix(in srgb, var(--orange) 22%, transparent); }
+    .node .ver.lost { background: color-mix(in srgb, var(--red) 20%, transparent); color: var(--red); }
+    .node.primary .ico { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 50%, transparent)); }
+    .node .role { position: absolute; top: -9px; left: 50%; transform: translateX(-50%); font-size: 10px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--accent); color: #fff; white-space: nowrap; }
+    .node .role.warn { background: var(--red); }
+    .node .role.ok { background: var(--green); }
+    .stage svg.wires line.rep { stroke: var(--accent); stroke-dasharray: 1.4 0.8; }
+    @media (max-width: 560px) { .stage, .stage.tall { aspect-ratio: 4 / 4.2; max-height: none; } .node { width: 90px; padding: 7px 4px; } .node .ico { font-size: 20px; } .node .name { font-size: 12px; } .node .sub { font-size: 10px; } }
+
+    .meter-row { display: grid; grid-template-columns: 96px 1fr 64px; gap: 10px; align-items: center; font-size: 13px; }
+    .meter-row + .meter-row { margin-top: 8px; }
+    .meter { height: 20px; border-radius: 6px; background: var(--fill); overflow: hidden; position: relative; }
+    .meter i { display: block; height: 100%; border-radius: 6px; transition: width 0.4s var(--ease), background 0.3s; }
+    .meter .cap { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text-3); }
+    .meter-row .v { font: 600 12.5px var(--mono); text-align: right; }
+
+    .myths { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+    .myth { border: 0; cursor: pointer; text-align: left; font: inherit; color: inherit; border-radius: 14px; padding: 14px 16px; background: var(--card-2); min-height: 150px; transition: background 0.3s, transform 0.25s var(--spring), box-shadow 0.3s; display: flex; flex-direction: column; gap: 8px; }
+    .myth:hover { transform: translateY(-2px); }
+    .myth .lbl { font-size: 11px; font-weight: 700; letter-spacing: 0.04em; color: var(--text-3); }
+    .myth .quote { font-family: Georgia, "Times New Roman", serif; font-style: italic; font-size: 14px; }
+    .myth .fix { display: none; font-size: 13.5px; }
+    .myth.on { background: color-mix(in srgb, var(--green) 12%, var(--card)); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--green) 50%, transparent); }
+    .myth.on .quote { text-decoration: line-through; color: var(--text-3); font-size: 12.5px; }
+    .myth.on .fix { display: block; animation: pop 0.3s var(--spring); }
+    .myth .tap { margin-top: auto; font-size: 11.5px; color: var(--accent); }
+
+    .tables { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    @media (max-width: 640px) { .tables { grid-template-columns: repeat(2, 1fr); } }
+    .dbbox { border-radius: 12px; background: var(--card-2); padding: 10px 12px; min-height: 112px; transition: box-shadow 0.3s; }
+    .dbbox h5 { margin: 0 0 8px; font-size: 12.5px; }
+    .dbbox .tbl { display: flex; align-items: center; gap: 6px; font: 600 12px var(--mono); padding: 5px 8px; border-radius: 7px; background: var(--card); box-shadow: var(--shadow-card); margin-bottom: 5px; transition: opacity 0.4s, transform 0.4s var(--spring); }
+    .dbbox .tbl.gone { opacity: 0.25; text-decoration: line-through; transform: scale(0.95); }
+    .dbbox.backup { background: color-mix(in srgb, var(--purple) 10%, transparent); }
+    .dbbox.hit { box-shadow: 0 0 0 2px var(--red); }
+    .dbbox.heal { box-shadow: 0 0 0 2px var(--green); }
+
+    .stock { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 560px) { .stock { grid-template-columns: 1fr; } }
+    .stock .dbnode { border-radius: 14px; background: var(--card-2); padding: 12px 14px; }
+    .stock .dbnode h5 { margin: 0 0 6px; font-size: 13px; display: flex; justify-content: space-between; }
+    .stock .qty { font: 700 30px var(--mono); }
+    .orders { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; min-height: 28px; }
+    .orders span { font: 600 12px var(--mono); padding: 4px 10px; border-radius: 999px; animation: pop 0.3s var(--spring); }
+    .orders .ok { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+    .orders .no { background: color-mix(in srgb, var(--red) 15%, transparent); color: var(--red); }
+
+    .farm { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: flex-end; min-height: 150px; padding: 14px; background: var(--card-2); border-radius: var(--r-m); }
+    .srv { width: 86px; border-radius: 12px; background: var(--card); box-shadow: var(--shadow-card); padding: 10px 8px; text-align: center; transition: filter 0.3s, opacity 0.3s, box-shadow 0.3s; position: relative; animation: pop 0.35s var(--spring); }
+    .srv .ico { font-size: 22px; }
+    .srv .lbl { font-size: 11px; color: var(--text-2); }
+    .srv .bar { height: 60px; width: 18px; margin: 6px auto 0; border-radius: 5px; background: var(--fill); position: relative; overflow: hidden; }
+    .srv .bar i { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 5px; transition: height 0.5s var(--ease), background 0.3s; }
+    .srv .bar .line { position: absolute; left: -3px; right: -3px; height: 2px; background: var(--text); opacity: 0.5; }
+    .srv .pct { font: 600 12px var(--mono); margin-top: 4px; }
+    .srv.down { filter: grayscale(1); opacity: 0.4; }
+    .srv.down::after { content: "✕ 故障"; position: absolute; top: -9px; left: 50%; transform: translateX(-50%); background: var(--red); color: #fff; font-size: 10px; padding: 2px 6px; border-radius: 999px; white-space: nowrap; }
+    .srv.over { box-shadow: 0 0 0 2px var(--red); animation: shake 0.4s; }
+
+    .steps { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+    .steps button { border: 0; cursor: pointer; font: 500 12.5px var(--font); padding: 6px 11px; border-radius: 999px; background: var(--fill); color: var(--text-2); transition: background 0.2s, color 0.2s; }
+    .steps button.cur { background: var(--accent); color: #fff; }
+    .steps button.done { color: var(--text); }
+    .step-text { padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 8%, transparent); min-height: 70px; margin-top: 12px; font-size: 14px; animation: pop 0.3s var(--spring); }
+    .step-text.bad { background: color-mix(in srgb, var(--red) 12%, transparent); }
+    .step-text.good { background: color-mix(in srgb, var(--green) 13%, transparent); }
+
+    .spof { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+    @media (max-width: 640px) { .spof { grid-template-columns: repeat(2, 1fr); } }
+    .spof button { border: 0; cursor: pointer; border-radius: 12px; padding: 12px 8px; background: var(--card-2); font: inherit; color: inherit; transition: transform 0.2s var(--spring), box-shadow 0.2s; }
+    .spof button:hover { transform: translateY(-2px); }
+    .spof button .ico { font-size: 22px; display: block; }
+    .spof button.yes { box-shadow: 0 0 0 2px var(--red); }
+    .spof button.no { box-shadow: 0 0 0 2px var(--green); }
+    .detail { margin-top: 12px; padding: 14px 16px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 8%, transparent); min-height: 56px; animation: pop 0.3s var(--spring); font-size: 14px; }
+
+    .timeline { display: grid; gap: 8px; }
+    .tl-row { display: grid; grid-template-columns: 110px 1fr 70px; gap: 10px; align-items: center; font-size: 12.5px; }
+    .tl-track { height: 18px; border-radius: 6px; background: var(--fill); position: relative; overflow: hidden; }
+    .tl-track i { position: absolute; top: 0; bottom: 0; border-radius: 6px; transition: width 0.5s var(--ease), left 0.5s var(--ease); }
+    .tl-row .v { font: 600 12px var(--mono); text-align: right; }
+
+    .profile { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 640px) { .profile { grid-template-columns: 1fr; } }
+    .phone { border-radius: 22px; padding: 16px; background: var(--card-2); box-shadow: inset 0 0 0 0.5px var(--separator); }
+    .phone .who { display: flex; align-items: center; gap: 12px; }
+    .phone .av { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; font-size: 20px; font-weight: 700; }
+    .phone .nm { font-size: 20px; font-weight: 700; transition: color 0.3s; }
+    .phone .nm.stale { color: var(--orange); }
+    .phone .src { font-size: 12px; color: var(--text-2); margin-top: 4px; }
+    .phone input[type=text] { width: 100%; margin-top: 12px; font: inherit; padding: 8px 10px; border-radius: 8px; border: 0.5px solid var(--separator); background: var(--card); color: var(--text); }
+    .dbs2 { display: grid; gap: 8px; }
+    .dbs2 .row { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 10px; background: var(--card-2); font-size: 13px; }
+    .dbs2 .row b { font-family: var(--mono); }
+    .dbs2 .row.serve { box-shadow: 0 0 0 2px var(--accent); }
+
+    .shard-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    @media (max-width: 560px) { .shard-grid { grid-template-columns: repeat(2, 1fr); } }
+    .shard { border-radius: 12px; background: var(--card-2); padding: 10px; min-height: 120px; }
+    .shard h5 { margin: 0 0 6px; font-size: 12.5px; display: flex; justify-content: space-between; }
+    .shard h5 small { font: 600 11px var(--mono); color: var(--text-2); }
+    .rec { display: inline-grid; place-items: center; width: 26px; height: 26px; margin: 2px; border-radius: 7px; font: 700 12px var(--mono); color: #fff; animation: pop 0.35s var(--spring) both; }
+    .shard.hot { box-shadow: 0 0 0 2px var(--red); }
+    .shard .bar2 { height: 8px; border-radius: 4px; background: var(--fill); overflow: hidden; margin-top: 8px; }
+    .shard .bar2 i { display: block; height: 100%; border-radius: 4px; transition: width 0.4s var(--ease); }
+
+    .dotgrid { display: grid; grid-template-columns: repeat(25, 1fr); gap: 3px; }
+    .dotgrid i { aspect-ratio: 1; border-radius: 50%; background: var(--fill-2); transition: background 0.4s; }
+    .dotgrid i.mv { background: var(--red); }
+    .dotgrid i.st { background: var(--green); }
+
+    .ladder { display: grid; gap: 8px; }
+    .ladder button { display: grid; grid-template-columns: 30px 1fr auto; gap: 12px; align-items: center; padding: 10px 14px; border-radius: 12px; background: var(--card-2); border: 0; cursor: pointer; font: inherit; color: inherit; text-align: left; transition: transform 0.25s var(--spring), box-shadow 0.2s; }
+    .ladder button:hover { transform: translateX(4px); }
+    .ladder button.sel { box-shadow: 0 0 0 2px var(--accent); }
+    .ladder .n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #fff; }
+    .ladder .diff { font-size: 12px; color: var(--text-2); }
+
+    .case { border-radius: 14px; background: var(--card-2); padding: 14px 16px; }
+    .case + .case { margin-top: 12px; }
+    .case .head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+    .case .head .logo { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: 18px; color: #fff; font-weight: 700; }
+    .case .head b { font-size: 15px; }
+    .case .situ { font-size: 13.5px; color: var(--text-2); }
+    .case .opts { display: grid; gap: 8px; margin-top: 10px; }
+    .case .opts button { border: 0; cursor: pointer; text-align: left; padding: 10px 12px; border-radius: 10px; background: var(--card); box-shadow: var(--shadow-card); font: inherit; color: inherit; font-size: 13.5px; transition: box-shadow 0.25s, transform 0.2s var(--spring); }
+    .case .opts button:hover:not(:disabled) { transform: translateX(3px); }
+    .case .opts button.chosen { box-shadow: 0 0 0 2px var(--green); }
+    .case .opts button.picked:not(.chosen) { box-shadow: 0 0 0 2px var(--orange); }
+    .case .opts button:disabled { cursor: default; }
+    .case .reveal-box { margin-top: 10px; font-size: 13.5px; padding: 12px 14px; border-radius: 10px; background: var(--card); animation: pop 0.3s var(--spring); }
+    .case .reveal-box blockquote { margin: 8px 0 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); border-radius: 0 8px 8px 0; }
+
+    .mode-explain { font-size: 13.5px; color: var(--text-2); margin-top: 10px; min-height: 2.6em; }
+  </style>
+</head>
+<body data-week="week-02">
+<div class="week-layout">
+  <aside class="sidebar">
+    <h6>第 2 週 · 目錄</h6>
+    <nav aria-label="本週章節">
+      <a href="#ch1"><span class="dot" style="background:var(--blue)">1</span>主從架構</a>
+      <a class="sub" href="#s-flow">讀寫怎麼分流</a>
+      <a class="sub" href="#s-load">加 replica 能撐多少</a>
+      <a class="sub" href="#s-why">為什麼只讓一台寫</a>
+      <a class="sub" href="#s-myth">書中要修正的四處</a>
+      <a class="sub" href="#s-backup">Replication 不是備份</a>
+      <a href="#ch2"><span class="dot" style="background:var(--red)">2</span>資料庫掛掉怎麼辦</a>
+      <a class="sub" href="#s-n1">Replica 掛掉與 N-1</a>
+      <a class="sub" href="#s-failover">Primary 掛掉：Failover</a>
+      <a class="sub" href="#s-arch">完整架構與單點</a>
+      <a href="#ch3"><span class="dot" style="background:var(--orange)">3</span>同步、Standby 與 Lag</a>
+      <a class="sub" href="#s-sync">同步與非同步複製</a>
+      <a class="sub" href="#s-standby">HA standby vs read replica</a>
+      <a class="sub" href="#s-lag">Replication lag</a>
+      <a href="#ch4"><span class="dot" style="background:var(--green)">4</span>Sharding</a>
+      <a class="sub" href="#s-shard">複製 vs 分片</a>
+      <a class="sub" href="#s-key">Shard key 怎麼選</a>
+      <a class="sub" href="#s-rehash">加一台要搬多少資料</a>
+      <a class="sub" href="#s-ladder">擴展順序</a>
+      <a href="#ch5"><span class="dot" style="background:var(--indigo)">5</span>業界案例與延伸</a>
+      <a class="sub" href="#s-cases">你會怎麼選？</a>
+      <a class="sub" href="#s-more">其他必懂與 AI 角度</a>
+      <a href="#ch6"><span class="dot" style="background:var(--purple)">6</span>關鍵結論與自我測驗</a>
+    </nav>
+    <div class="progress-box">
+      <span data-progress-text>已讀 0 / 6 章</span>
+      <div class="progress-bar"><i></i></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="hero reveal">
+      <div class="eyebrow">第 2 週</div>
+      <h1>Database Replication</h1>
+      <p>把讀和寫拆開，用多份資料副本換取讀取擴展性與可用性，代價是資料一致性變複雜。書裡把好處講得很清楚，代價只用一句話帶過；這一頁讓你動手把代價看清楚。</p>
+      <div class="card key-card">
+        <div class="card-head"><h4>⭐️ 本週重點</h4><a href="#ch6" class="hint">完整結論與測驗 ↓</a></div>
+        <ol>
+          <li>加 replica 只能擴展讀，不能擴展寫：每台 replica 都要重播所有寫入。</li>
+          <li>只讓 primary 寫，是用寫入上限換來簡單的一致性；代價是 replica 可能讀到舊資料。</li>
+          <li>Replication 不是 backup，誤刪會同步到所有 replica。</li>
+          <li>Failover 最難的是偵測、fencing 與分歧資料；容量要用 N-1 來估。</li>
+          <li>HA standby 與 read replica 目的不同；Sharding 才能擴展寫入，但它是最後手段。</li>
+        </ol>
+      </div>
+      <div class="tag-row"><span class="tag">Primary／Replica</span><span class="tag">Failover</span><span class="tag">Split-brain</span><span class="tag">N-1</span><span class="tag">同步／非同步</span><span class="tag">Replication lag</span><span class="tag">Sharding</span><span class="tag">業界案例</span></div>
+    </header>
+
+    <!-- ================= 第 1 章 ================= -->
+    <section class="chapter" id="ch1">
+      <h2><span class="num" style="background:var(--blue)">1</span>主從架構（Figure 1-5）</h2>
+      <p class="lead">主節點（Primary，書中稱 master）處理所有寫入；副本（Replica，書中稱 slave）複製 primary 的資料、提供讀取。多數應用讀遠多於寫，所以這個分工很有效。</p>
+
+      <div class="section reveal" id="s-flow">
+        <h3>讀寫怎麼分流</h3>
+        <p>按「寫入」看資料怎麼從 primary <b>單向</b>複製到 replica；在複製還沒完成時按「讀取」，就可能讀到舊版本。打開「複製延遲」讓差距更明顯。</p>
+        <div class="card">
+          <div class="controls">
+            <div class="btn-row">
+              <button class="btn primary" id="rw-write" type="button">✏️ 寫入一筆</button>
+              <button class="btn" id="rw-read" type="button">📖 讀取</button>
+              <button class="btn ghost" id="rw-reset" type="button">重置</button>
+            </div>
+            <label class="switch"><input type="checkbox" id="rw-lag" checked> 複製延遲（約 2 秒）</label>
+          </div>
+          <div class="stage tall" id="rw-stage">
+            <svg class="wires" viewBox="0 0 100 56" preserveAspectRatio="none" aria-hidden="true">
+              <line x1="15" y1="28" x2="46" y2="28"></line>
+              <line class="rep" x1="46" y1="28" x2="82" y2="10"></line>
+              <line class="rep" x1="46" y1="28" x2="82" y2="28"></line>
+              <line class="rep" x1="46" y1="28" x2="82" y2="46"></line>
+            </svg>
+            <div class="node" id="rw-app" style="left:15%;top:50%"><div class="ico">🖥️</div><div class="name">Web Server</div><div class="sub">決定讀寫走哪</div></div>
+            <div class="node primary" id="rw-p" style="left:46%;top:50%"><span class="role">寫入</span><div class="ico">🗄️</div><div class="name">Primary</div><div class="ver" data-ver>v1</div></div>
+            <div class="node" id="rw-r0" style="left:82%;top:18%"><span class="role ok">讀取</span><div class="ico">📀</div><div class="name">Replica 1</div><div class="ver" data-ver>v1</div></div>
+            <div class="node" id="rw-r1" style="left:82%;top:50%"><span class="role ok">讀取</span><div class="ico">📀</div><div class="name">Replica 2</div><div class="ver" data-ver>v1</div></div>
+            <div class="node" id="rw-r2" style="left:82%;top:82%"><span class="role ok">讀取</span><div class="ico">📀</div><div class="name">Replica 3</div><div class="ver" data-ver>v1</div></div>
+          </div>
+          <div class="log" id="rw-log" aria-live="polite"></div>
+        </div>
+        <div class="callout key"><span class="ic">💡</span><div><p><b>資料流是單向的：primary → replica。</b>書中圖 1-5 畫成雙向箭頭容易誤導，反方向只有進度回報（ack）。Replica 落後 primary 的時間差，就是 <b>replication lag</b>（第 3 章詳談）。</p></div></div>
+      </div>
+
+      <div class="section reveal" id="s-load">
+        <h3>加 replica 能撐多少</h3>
+        <p>筆記的例子：每秒 10,000 次查詢、95% 是讀，1 台 primary 加 3 台 replica。調整讀取比例與 replica 數量，看看哪台先撐不住。</p>
+        <div class="card">
+          <div class="card-head"><h4>讀寫分流計算機</h4><button class="btn ghost" id="ld-preset" type="button">套用筆記的例子</button></div>
+          <div class="grid-3" style="margin-bottom:14px">
+            <div class="slider-field"><label for="ld-qps">總查詢量（QPS）<output id="ld-qps-o">10,000</output></label><input type="range" id="ld-qps" min="2000" max="40000" step="1000" value="10000"></div>
+            <div class="slider-field"><label for="ld-read">讀取比例<output id="ld-read-o">95%</output></label><input type="range" id="ld-read" min="50" max="99" step="1" value="95"></div>
+            <div class="slider-field"><label for="ld-n">Replica 數量<output id="ld-n-o">3</output></label><input type="range" id="ld-n" min="0" max="10" step="1" value="3"></div>
+          </div>
+          <div id="ld-bars"></div>
+          <div class="stat-row">
+            <div class="stat"><div class="k">每秒寫入（primary）</div><div class="v" id="ld-w">500</div></div>
+            <div class="stat"><div class="k">每台 replica 讀取</div><div class="v" id="ld-r">3,167</div></div>
+            <div class="stat"><div class="k">每台 replica 重播寫入</div><div class="v" id="ld-rw">500</div></div>
+          </div>
+          <div class="detail" id="ld-msg" aria-live="polite"></div>
+          <p style="font-size:12px;color:var(--text-3);margin:8px 0 0">假設每台機器約可處理 5,000 QPS（示意，非實際規格），灰線是上限。</p>
+        </div>
+      </div>
+
+      <div class="section reveal" id="s-why">
+        <h3>為什麼只讓一台寫</h3>
+        <p>為什麼要多份資料？因為一台資料庫掛了服務就停、所有查詢都擠在同一台、使用者也可能離它很遠。那為什麼不讓每台都能寫？試試看：庫存只剩 1 件，甲、乙同一瞬間下單。</p>
+        <div class="card">
+          <div class="controls">
+            <div class="segmented" id="why-mode">
+              <button type="button" data-value="multi" aria-selected="true">兩台都能寫</button>
+              <button type="button" data-value="single">只有 primary 能寫</button>
+            </div>
+            <div class="btn-row">
+              <button class="btn primary" id="why-go" type="button">🛒 甲、乙同時下單</button>
+              <button class="btn ghost" id="why-reset" type="button">重置</button>
+            </div>
+          </div>
+          <div class="stock">
+            <div class="dbnode" id="why-a"><h5><span>🗄️ <span data-name>資料庫 A</span></span><span style="color:var(--text-2)">甲連到這台</span></h5><div>庫存 <span class="qty" data-qty>1</span></div><div class="orders" data-orders></div></div>
+            <div class="dbnode" id="why-b"><h5><span>🗄️ <span data-name>資料庫 B</span></span><span style="color:var(--text-2)">乙連到這台</span></h5><div>庫存 <span class="qty" data-qty>1</span></div><div class="orders" data-orders></div></div>
+          </div>
+          <div class="log" id="why-log" aria-live="polite"></div>
+        </div>
+        <div class="callout"><span class="ic">📄</span><div><p>可以把 primary 想成文件的<b>唯一正本</b>，replica 是影本：要修改只能改正本，要閱讀看哪份影本都行。Primary／replica 是一種取捨：<b>用「只有一台能寫」換來簡單的一致性，再用多台 replica 換來讀取效能與可用性</b>。代價是寫入量受限於一台機器，而且 replica 可能讀到稍舊的資料。流量小、能接受短暫停機時，一台資料庫加定期備份就夠了。</p></div></div>
+      </div>
+
+      <div class="section reveal" id="s-myth">
+        <h3>書中要修正或補充的四處</h3>
+        <p>點卡片，把書上的說法翻成更精確的版本。</p>
+        <div class="myths" id="myths"></div>
+      </div>
+
+      <div class="section reveal" id="s-backup">
+        <h3>Replication 不是 backup</h3>
+        <p>Replica 會忠實複製 primary 的<b>每一個</b>操作，包括錯誤的那些。按下「誤下 DROP TABLE」看看會發生什麼事。</p>
+        <div class="card">
+          <div class="btn-row" style="margin-bottom:12px">
+            <button class="btn danger" id="bk-drop" type="button">💣 誤下 DROP TABLE orders</button>
+            <button class="btn" id="bk-restore" type="button" disabled>⏪ 從備份做時間點還原（PITR）</button>
+            <button class="btn ghost" id="bk-reset" type="button">重置</button>
+          </div>
+          <div class="tables" id="bk-dbs"></div>
+          <div class="log" id="bk-log" aria-live="polite"></div>
+        </div>
+      </div>
+      <label class="done-check"><input type="checkbox" name="ch1"> 我讀完第 1 章了</label>
+    </section>
+
+    <!-- ================= 第 2 章 ================= -->
+    <section class="chapter" id="ch2">
+      <h2><span class="num" style="background:var(--red)">2</span>資料庫掛掉怎麼辦</h2>
+      <p class="lead">書上說：replica 掛了就把讀取轉走、換一台新的；primary 掛了就把一台 replica 升級成新 primary。聽起來簡單，實務上每一步都有陷阱。</p>
+
+      <div class="section reveal" id="s-n1">
+        <h3>Replica 掛掉：容量要用 N-1 來估</h3>
+        <p>規劃機器數量時，要假設<b>其中一台已經壞了，剩下的仍然扛得住全部流量</b>。N 是機器總數，N-1 是壞掉一台後剩下的數量。筆記的例子：3 台 replica 各跑 70%，總負載是 210%。</p>
+        <div class="card">
+          <div class="grid-3" style="margin-bottom:14px">
+            <div class="slider-field"><label for="n1-n">Replica 數量 N<output id="n1-n-o">3</output></label><input type="range" id="n1-n" min="2" max="10" step="1" value="3"></div>
+            <div class="slider-field"><label for="n1-load">總負載（台機器的工作量）<output id="n1-load-o">210%</output></label><input type="range" id="n1-load" min="50" max="600" step="10" value="210"></div>
+            <div class="slider-field"><label for="n1-max">單台使用率上限<output id="n1-max-o">80%</output></label><input type="range" id="n1-max" min="60" max="95" step="5" value="80"></div>
+          </div>
+          <div class="btn-row" style="margin-bottom:12px">
+            <button class="btn danger" id="n1-kill" type="button">💥 壞一台</button>
+            <button class="btn" id="n1-fix" type="button">🔧 修好</button>
+            <button class="btn ghost" id="n1-preset" type="button">套用筆記的例子</button>
+          </div>
+          <div class="farm" id="n1-farm"></div>
+          <div class="stat-row">
+            <div class="stat"><div class="k">平時每台</div><div class="v" id="n1-normal">70%</div></div>
+            <div class="stat"><div class="k">壞 1 台後每台</div><div class="v" id="n1-after">105%</div></div>
+            <div class="stat"><div class="k">平時每台上限 (N-1)/N×上限</div><div class="v" id="n1-cap">53%</div></div>
+            <div class="stat"><div class="k">至少需要幾台</div><div class="v" id="n1-need">4</div></div>
+          </div>
+          <div class="detail" id="n1-msg" aria-live="polite"></div>
+        </div>
+        <div class="callout"><span class="ic">🧮</span><div><p><b>每台使用率上限 = (N-1) ÷ N × 單台可承受的最高使用率。</b>機器越多，為了容錯而閒置的比例越低（試著把 N 拉到 10）。你可能也會看到「<b>N+1</b>」：概念相同，只是那裡的 N 指「剛好夠用的數量」，再多 1 台備援。筆記的例子就是 3 + 1 = 4 台。</p></div></div>
+      </div>
+
+      <div class="section reveal" id="s-failover">
+        <h3>Primary 掛掉：Failover 的五個陷阱</h3>
+        <p>書中只說「promoting a new master is more complicated」。一步一步走過 failover，並試著關掉「隔離舊 primary」，看看 <b>split-brain</b> 怎麼發生。</p>
+        <div class="card">
+          <div class="controls">
+            <div class="btn-row">
+              <button class="btn primary" id="fo-next" type="button">下一步 →</button>
+              <button class="btn" id="fo-prev" type="button" aria-label="上一步">← 上一步</button>
+              <button class="btn ghost" id="fo-reset" type="button">重來</button>
+            </div>
+            <label class="switch"><input type="checkbox" id="fo-fence" checked> 隔離舊 primary（fencing）</label>
+          </div>
+          <div class="steps" id="fo-steps" role="tablist" aria-label="Failover 步驟"></div>
+          <div class="stage" id="fo-stage">
+            <svg class="wires" viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true">
+              <line id="fo-w1" x1="15" y1="25" x2="50" y2="10"></line>
+              <line id="fo-w2" x1="15" y1="25" x2="50" y2="40"></line>
+            </svg>
+            <div class="node" id="fo-app" style="left:15%;top:50%"><div class="ico">🖥️</div><div class="name">Web Server</div><div class="sub" id="fo-app-sub">寫入 → 舊 primary</div></div>
+            <div class="node" id="fo-old" style="left:50%;top:20%"><span class="role" id="fo-old-role">Primary</span><div class="ico">🗄️</div><div class="name">DB-1</div><div class="ver" id="fo-old-ver">寫入到 #105</div></div>
+            <div class="node" id="fo-a" style="left:50%;top:80%"><span class="role ok" id="fo-a-role">Replica</span><div class="ico">📀</div><div class="name">DB-2</div><div class="ver" id="fo-a-ver">已複製到 #103</div></div>
+            <div class="node" id="fo-b" style="left:84%;top:80%"><span class="role ok" id="fo-b-role">Replica</span><div class="ico">📀</div><div class="name">DB-3</div><div class="ver" id="fo-b-ver">已複製到 #99</div></div>
+            <div class="node" id="fo-mon" style="left:84%;top:20%"><div class="ico">🩺</div><div class="name">監控／協調者</div><div class="sub" id="fo-mon-sub">心跳正常</div></div>
+          </div>
+          <div class="step-text" id="fo-text" aria-live="polite"></div>
+        </div>
+        <div class="callout warn"><span class="ic">⚠️</span><div><p>書中提到的 <b>multi-master</b> 允許多處寫入，代價是要處理寫入衝突（就像上一章的庫存例子）；<b>circular replication</b> 把節點串成環狀，一個節點斷掉就可能中斷傳遞。</p></div></div>
+      </div>
+
+      <div class="section reveal" id="s-arch">
+        <h3>完整架構（Figure 1-6）與還剩下的單點</h3>
+        <p>一次請求的路徑：DNS 查 IP → 連到 load balancer → 分到 Server 1 或 2 → 讀走 replica、寫走 primary。</p>
+        <div class="mermaid-box">
+          <div class="mermaid">
+flowchart LR
+    U[使用者] -->|1. 查 IP| DNS[DNS]
+    U -->|2. 連線| LB[Load Balancer]
+    LB --> S1[Server 1]
+    LB --> S2[Server 2]
+    S1 -->|寫| P[(Primary)]
+    S2 -->|寫| P
+    S1 -->|讀| R1[(Replica 1)]
+    S2 -->|讀| R2[(Replica 2)]
+    P -.複製.-> R1
+    P -.複製.-> R2
+          </div>
+          <div class="caption">筆記中的 Figure 1-6（Mermaid）</div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h4>這張圖裡，誰還是單點故障？</h4><span class="hint">點元件看答案</span></div>
+          <div class="spof" id="spof"></div>
+          <div class="detail" id="spof-detail">👆 先猜猜看，再點一個元件。</div>
+        </div>
+      </div>
+      <label class="done-check"><input type="checkbox" name="ch2"> 我讀完第 2 章了</label>
+    </section>
+
+    <!-- ================= 第 3 章 ================= -->
+    <section class="chapter" id="ch3">
+      <h2><span class="num" style="background:var(--orange)">3</span>同步、Standby 與 Replication lag</h2>
+      <p class="lead">「何時告訴使用者寫入成功」決定了速度與資料安全的取捨；而 replica 落後造成的 bug，是實務上最常遇到的問題。</p>
+
+      <div class="section reveal" id="s-sync">
+        <h3>同步與非同步複製</h3>
+        <p>選一種複製模式，按「寫入」看使用者要等多久；再按「primary 當機」，看剛剛回報成功的寫入還在不在。</p>
+        <div class="card">
+          <div class="controls">
+            <div class="segmented" id="sy-mode">
+              <button type="button" data-value="async" aria-selected="true">非同步</button>
+              <button type="button" data-value="semi">半同步</button>
+              <button type="button" data-value="sync">同步</button>
+            </div>
+            <label class="switch"><input type="checkbox" id="sy-far"> 第二台 replica 在另一洲</label>
+          </div>
+          <div class="mode-explain" id="sy-explain"></div>
+          <div class="timeline" id="sy-tl"></div>
+          <div class="btn-row" style="margin:14px 0 4px">
+            <button class="btn primary" id="sy-write" type="button">✏️ 寫入一筆</button>
+            <button class="btn danger" id="sy-crash" type="button">💥 寫完立刻 primary 當機</button>
+            <button class="btn" id="sy-r2down" type="button">🔌 讓 replica 2 故障</button>
+          </div>
+          <div class="stat-row">
+            <div class="stat"><div class="k">使用者等待時間</div><div class="v" id="sy-lat">2 ms</div></div>
+            <div class="stat"><div class="k">當機時資料</div><div class="v" id="sy-safe">—</div></div>
+          </div>
+          <div class="log" id="sy-log" aria-live="polite"></div>
+        </div>
+      </div>
+
+      <div class="section reveal" id="s-standby">
+        <h3>HA standby vs read replica</h3>
+        <p>同樣是 primary 的副本，可以有兩種用途，而用途決定了複製方式。HA（high availability，高可用性）standby 是<b>備胎</b>，平時待命；read replica 是<b>分攤工作的幫手</b>，平時就在服務讀取。</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th></th><th>HA standby</th><th>Read replica</th></tr></thead>
+            <tbody>
+              <tr><td>目的</td><td>Primary 掛掉時接手</td><td>分擔讀取</td></tr>
+              <tr><td>最在意</td><td>資料不能少</td><td>速度快、能多加幾台</td></tr>
+              <tr><td>複製方式</td><td>通常同步，放同區域不同機房</td><td>通常非同步</td></tr>
+              <tr><td>平時服務查詢嗎</td><td>傳統上不服務</td><td>服務</td></tr>
+              <tr><td>數量</td><td>通常 1 至 2 台</td><td>依讀取量增加</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card">
+          <div class="card-head"><h4>面試陷阱題：「我已經有 read replica，還需要 standby 嗎？」</h4></div>
+          <p style="font-size:14px;margin:0 0 10px">Primary 剛剛掛了。它最後確認了寫入 #500。三台 read replica 各跑 70% 讀取負載。你要升級誰？</p>
+          <div class="btn-row">
+            <button class="btn" id="sb-replica" type="button">📀 升級一台 read replica</button>
+            <button class="btn" id="sb-standby" type="button">🛟 升級 HA standby</button>
+          </div>
+          <div class="stat-row">
+            <div class="stat" id="sb-s1"><div class="k">遺失的已確認寫入</div><div class="v">—</div></div>
+            <div class="stat" id="sb-s2"><div class="k">新 primary 負載</div><div class="v">—</div></div>
+            <div class="stat" id="sb-s3"><div class="k">其餘 replica 每台讀取</div><div class="v">—</div></div>
+          </div>
+          <div class="detail" id="sb-msg">👆 選一個。</div>
+        </div>
+        <div class="callout"><span class="ic">🎯</span><div><p>所以重要系統通常兩種都有，例如 OpenAI：一台持續同步的 hot standby 負責接手，另外近 50 台 read replica 負責讀取。不過界線不是絕對的，有些雲端服務的 standby 也能同時服務讀取；回答時先講清楚兩者目的不同，再補充這點會更完整。</p></div></div>
+      </div>
+
+      <div class="section reveal" id="s-lag">
+        <h3>Replication lag：使用者看不到自己剛改的資料</h3>
+        <p>典型 bug：使用者改了名字，寫入 primary；重新整理時讀到落後的 replica，看到舊名字。這違反了 <b>read-your-own-writes</b>。改個名字，然後馬上重新整理，再換一種解法試試。</p>
+        <div class="card">
+          <div class="controls">
+            <div class="segmented" id="lag-mode">
+              <button type="button" data-value="none" aria-selected="true">一律讀 replica</button>
+              <button type="button" data-value="sticky">寫後幾秒讀 primary</button>
+              <button type="button" data-value="lsn">等 LSN 追上</button>
+            </div>
+            <div class="slider-field" style="min-width:200px"><label for="lag-sec">Replica 落後<output id="lag-sec-o">3 秒</output></label><input type="range" id="lag-sec" min="0" max="8" step="1" value="3"></div>
+          </div>
+          <div class="profile">
+            <div class="phone">
+              <div class="who"><div class="av" id="lag-av">M</div><div><div class="nm" id="lag-name">Milan</div><div class="src" id="lag-src">從 replica 讀取</div></div></div>
+              <input type="text" id="lag-input" value="Milan 🚀" aria-label="新名字">
+              <div class="btn-row" style="margin-top:10px">
+                <button class="btn primary" id="lag-save" type="button">💾 儲存</button>
+                <button class="btn" id="lag-refresh" type="button">🔄 重新整理</button>
+              </div>
+            </div>
+            <div class="dbs2">
+              <div class="row" id="lag-p"><span>🗄️ Primary</span><b id="lag-pv">Milan</b></div>
+              <div class="row" id="lag-r"><span>📀 Replica</span><b id="lag-rv">Milan</b></div>
+              <div class="row"><span>⏱️ Replica 追上倒數</span><b id="lag-cd">—</b></div>
+              <div class="detail" id="lag-explain" style="margin:0"></div>
+            </div>
+          </div>
+          <div class="log" id="lag-log" aria-live="polite"></div>
+        </div>
+        <div class="callout key"><span class="ic">🦊</span><div><p>解法由簡到繁：① 寫入後幾秒內，該使用者的讀取都走 primary；② 關鍵讀取（付款、權限）固定走 primary；③ 記錄寫入時的 log 位置（LSN），等 replica 追上再讀。GitLab 用第三種：把寫入位置的 LSN 存在 Redis，replica 追上就立刻解除綁定，最長 30 秒。</p></div></div>
+      </div>
+      <label class="done-check"><input type="checkbox" name="ch3"> 我讀完第 3 章了</label>
+    </section>
+
+    <!-- ================= 第 4 章 ================= -->
+    <section class="chapter" id="ch4">
+      <h2><span class="num" style="background:var(--green)">4</span>Sharding（分片）</h2>
+      <p class="lead">Sharding 是把一份太大的資料切成好幾塊，分別放在不同的資料庫上，每台只負責自己那一塊；每一塊叫一個 shard。它解決的是 replica 解決不了的問題：寫入量與資料量。</p>
+
+      <div class="section reveal" id="s-shard">
+        <h3>Replication vs Sharding</h3>
+        <p>同樣 4 台資料庫、8 筆資料（A–H）。切換看看每台存了什麼、每台要處理多少寫入。</p>
+        <div class="card">
+          <div class="controls">
+            <div class="segmented" id="sh-mode">
+              <button type="button" data-value="rep" aria-selected="true">📚 Replication：影印多份</button>
+              <button type="button" data-value="shard">📕 Sharding：拆成好幾冊</button>
+            </div>
+            <span class="hint" id="sh-hint" style="font-size:13px;color:var(--text-2)"></span>
+          </div>
+          <div class="shard-grid" id="sh-grid"></div>
+          <div class="detail" id="sh-msg"></div>
+        </div>
+      </div>
+
+      <div class="section reveal" id="s-key">
+        <h3>Shard key 怎麼選</h3>
+        <p>選一個欄位當 <b>shard key</b>，再用規則算出資料放哪一台，例如 <code>shard = hash(user_id) % 4</code>。選不同的 key，灌入一批寫入，看負載分布。</p>
+        <div class="card">
+          <div class="controls">
+            <div class="chips" id="key-chips" role="radiogroup" aria-label="Shard key"></div>
+            <div class="btn-row">
+              <button class="btn primary" id="key-go" type="button">⚡️ 灌入 200 筆今天的寫入</button>
+              <button class="btn" id="key-q" type="button">🔍 查「全站最熱門文章」</button>
+            </div>
+          </div>
+          <div class="shard-grid" id="key-grid"></div>
+          <div class="stat-row">
+            <div class="stat"><div class="k">最忙 shard 的寫入</div><div class="v" id="key-max">—</div></div>
+            <div class="stat"><div class="k">理想平均</div><div class="v">50</div></div>
+            <div class="stat"><div class="k">這次查詢要問幾個 shard</div><div class="v" id="key-fan">—</div></div>
+          </div>
+          <div class="detail" id="key-msg">選一個 shard key，再按「灌入」。</div>
+        </div>
+      </div>
+
+      <div class="section reveal" id="s-rehash">
+        <h3>從 4 台變 5 台，要搬多少資料？</h3>
+        <p>實務上通常不直接用 <code>hash % 機器數</code>，因為機器數一變，大部分資料都得搬家。下面 500 個 key，紅色是要搬家的。</p>
+        <div class="card">
+          <div class="controls">
+            <div class="segmented" id="rh-mode">
+              <button type="button" data-value="mod" aria-selected="true">hash % N</button>
+              <button type="button" data-value="ring">Consistent hashing</button>
+              <button type="button" data-value="logical">邏輯分片</button>
+            </div>
+            <div class="btn-row"><button class="btn primary" id="rh-go" type="button">➕ 加第 5 台</button><button class="btn ghost" id="rh-reset" type="button">重置</button></div>
+          </div>
+          <div class="dotgrid" id="rh-dots" aria-hidden="true"></div>
+          <div class="stat-row">
+            <div class="stat"><div class="k">需要搬家的資料</div><div class="v" id="rh-pct">—</div></div>
+            <div class="stat"><div class="k">理論最少（新機器分到的份量）</div><div class="v">20%</div></div>
+          </div>
+          <div class="detail" id="rh-msg"></div>
+        </div>
+      </div>
+
+      <div class="section reveal" id="s-ladder">
+        <h3>擴展順序：Sharding 是最後手段</h3>
+        <p>Sharding 的代價是：跨 shard 的 JOIN 和交易變困難、分布不均時要重新搬移、備份與改 schema 都變成多台的工作。所以先走完前面的階梯。點每一階看它解決什麼、代價是什麼。</p>
+        <div class="card">
+          <div class="ladder" id="ladder"></div>
+          <div class="detail" id="ladder-msg">👆 從第 1 階開始。越往下越難回頭。</div>
+        </div>
+        <div class="callout"><span class="ic">🧩</span><div><p>兩者也常一起用：每個 shard 各有自己的 primary 和 replica，這樣既能擴展寫入，某台掛掉時也有人接手。RAG 也有同樣的概念：向量太多、一台放不下時，vector database 會把索引切成多個 shard，查詢時每個 shard 各找 top-k，再合併排序出最後的 top-k。</p></div></div>
+      </div>
+      <label class="done-check"><input type="checkbox" name="ch4"> 我讀完第 4 章了</label>
+    </section>
+
+    <!-- ================= 第 5 章 ================= -->
+    <section class="chapter" id="ch5">
+      <h2><span class="num" style="background:var(--indigo)">5</span>業界案例與延伸知識</h2>
+      <p class="lead">三家公司遇到的瓶頸不同，選擇也不同。先站在他們的位置做決定，再看他們實際怎麼選。</p>
+
+      <div class="section reveal" id="s-cases">
+        <h3>如果你是工程主管，你會怎麼選？</h3>
+        <div id="cases"></div>
+        <div class="table-wrap" style="margin-top:16px">
+          <table>
+            <thead><tr><th></th><th>瓶頸</th><th>選擇</th><th>接受的代價</th></tr></thead>
+            <tbody>
+              <tr><td>OpenAI</td><td>讀取</td><td>單 primary 加大量 replica</td><td>寫入暴增時脆弱</td></tr>
+              <tr><td>GitHub</td><td>跨區故障</td><td>資料完整優先</td><td>超過 24 小時降級</td></tr>
+              <tr><td>Figma</td><td>單表的寫入與大小</td><td>自建 sharding</td><td>開發成本高、功能受限</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p style="font-size:12.5px;color:var(--text-3)">資料來源：<a href="https://openai.com/index/scaling-postgresql/" target="_blank" rel="noopener">OpenAI</a>、<a href="https://github.blog/news-insights/company-news/oct21-post-incident-analysis/" target="_blank" rel="noopener">GitHub</a>、<a href="https://www.figma.com/blog/how-figmas-databases-team-lived-to-tell-the-scale/" target="_blank" rel="noopener">Figma</a>、<a href="https://docs.gitlab.com/ee/development/database/load_balancing.html" target="_blank" rel="noopener">GitLab</a>、<a href="https://www.databricks.com/blog/rethinking-read-replicas-lakebase-architecture" target="_blank" rel="noopener">Databricks</a>。</p>
+      </div>
+
+      <div class="section reveal" id="s-more">
+        <h3>其他必懂概念</h3>
+        <div class="takeaways" id="more-concepts"></div>
+        <h3 style="margin-top:22px">AI 工程師的角度</h3>
+        <div class="card">
+          <div class="card-head"><h4>這個讀取可以容忍舊資料嗎？</h4><span class="hint">RAG／Agent 情境</span></div>
+          <div class="q-list" id="ai-quiz"></div>
+        </div>
+        <div class="takeaways" id="ai-notes"></div>
+      </div>
+      <label class="done-check"><input type="checkbox" name="ch5"> 我讀完第 5 章了</label>
+    </section>
+
+    <!-- ================= 第 6 章 ================= -->
+    <section class="chapter" id="ch6">
+      <h2><span class="num" style="background:var(--purple)">6</span>關鍵結論與自我測驗</h2>
+      <div class="section reveal takeaways" id="takeaways"></div>
+      <div class="section reveal">
+        <h3>自我測驗</h3>
+        <div class="card">
+          <div class="card-head"><h4>答對幾題？</h4><div class="btn-row"><span class="score" id="quiz-score">0 / 6</span><button class="btn ghost" id="quiz-reset" type="button">重新作答</button></div></div>
+          <div class="q-list" id="final-quiz"></div>
+        </div>
+      </div>
+      <label class="done-check"><input type="checkbox" name="ch6"> 我讀完第 6 章了</label>
+      <p style="font-size:12px;color:var(--text-3);margin-top:40px">內容整理自 <a href="https://github.com/milanochuang/system-design-learning/blob/master/notes/week_02.md" target="_top">讀書會第 2 週筆記</a>。標示「補充」的段落是筆記之外加入的例子或模擬，數字皆為示意。</p>
+    </section>
+  </main>
+</div>
+
+<script src="../assets/app.js"></script>
+<script>
+(() => {
+  "use strict";
+  const { $, $$, el, sleep, segmented, toast, logTo, fly } = SD;
+  const fmt = (n) => Math.round(n).toLocaleString("en-US");
+
+  /* ===================== 1. 讀寫分流 ===================== */
+  const rw = { pv: 1, rv: [1, 1, 1], next: 0, busy: 0 };
+  const rwStage = $("#rw-stage"), rwLog = $("#rw-log");
+  function rwRender() {
+    $("#rw-p [data-ver]").textContent = "v" + rw.pv;
+    rw.rv.forEach((v, i) => {
+      const t = $(`#rw-r${i} [data-ver]`);
+      t.textContent = "v" + v + (v < rw.pv ? " · 落後" : "");
+      t.classList.toggle("stale", v < rw.pv);
+    });
+  }
+  $("#rw-write").addEventListener("click", async () => {
+    const app = $("#rw-app"), p = $("#rw-p");
+    await fly(rwStage, "UPDATE", app, p);
+    rw.pv++; const ver = rw.pv; rwRender();
+    p.classList.add("glow"); setTimeout(() => p.classList.remove("glow"), 500);
+    logTo(rwLog, `寫入送到 primary，primary 版本變成 v${ver}，並回覆「寫入成功」。`);
+    const lag = $("#rw-lag").checked ? 2000 : 0;
+    await Promise.all(rw.rv.map(async (_, i) => {
+      await sleep(lag + i * 250);
+      await fly(rwStage, "v" + ver, p, $(`#rw-r${i}`), { cls: "green", ms: 500 });
+      rw.rv[i] = Math.max(rw.rv[i], ver); rwRender();
+    }));
+    logTo(rwLog, `三台 replica 都已複製到 v${ver}（資料只從 primary 流向 replica）。`, "good");
+  });
+  $("#rw-read").addEventListener("click", async () => {
+    const i = rw.next; rw.next = (rw.next + 1) % 3;
+    const r = $(`#rw-r${i}`), app = $("#rw-app");
+    await fly(rwStage, "SELECT", app, r);
+    const v = rw.rv[i], stale = v < rw.pv;
+    await fly(rwStage, "v" + v, r, app, { cls: stale ? "red" : "green" });
+    if (stale) logTo(rwLog, `讀取被分到 Replica ${i + 1}，拿到 v${v}，但 primary 已經是 v${rw.pv}：讀到舊資料（replication lag）。`, "bad");
+    else logTo(rwLog, `讀取被分到 Replica ${i + 1}（輪流分配），拿到最新的 v${v}。Primary 不用處理這次讀取。`);
+  });
+  $("#rw-reset").addEventListener("click", () => { rw.pv = 1; rw.rv = [1, 1, 1]; rw.next = 0; rwLog.replaceChildren(); rwRender(); });
+  rwRender();
+
+  /* ===================== 1. 讀寫分流計算機 ===================== */
+  const CAP = 5000;
+  function ldUpdate() {
+    const qps = +$("#ld-qps").value, rp = +$("#ld-read").value / 100, n = +$("#ld-n").value;
+    $("#ld-qps-o").textContent = fmt(qps); $("#ld-read-o").textContent = Math.round(rp * 100) + "%"; $("#ld-n-o").textContent = n;
+    const w = qps * (1 - rp), r = qps * rp;
+    const pLoad = n ? w : w + r;
+    const perR = n ? r / n + w : 0;
+    const rows = [["Primary", pLoad, n ? `寫 ${fmt(w)}` : `寫 ${fmt(w)}＋讀 ${fmt(r)}`]];
+    for (let i = 0; i < Math.min(n, 6); i++) rows.push([`Replica ${i + 1}`, perR, `讀 ${fmt(r / n)}＋重播 ${fmt(w)}`]);
+    if (n > 6) rows.push([`…其餘 ${n - 6} 台`, perR, "同上"]);
+    const max = Math.max(CAP * 1.6, ...rows.map((x) => x[1]));
+    const box = $("#ld-bars"); box.replaceChildren();
+    rows.forEach(([name, v, note]) => {
+      const over = v > CAP, color = over ? "var(--red)" : v > CAP * 0.8 ? "var(--orange)" : "var(--green)";
+      box.append(el("div", { class: "meter-row", title: note },
+        el("span", {}, name),
+        el("div", { class: "meter", role: "img", "aria-label": `${name} 每秒 ${fmt(v)} 次，${note}` }, el("i", { style: { width: (v / max) * 100 + "%", background: color } }), el("span", { class: "cap", style: { left: (CAP / max) * 100 + "%" } })),
+        el("span", { class: "v" }, fmt(v))));
+    });
+    $("#ld-w").textContent = fmt(w); $("#ld-r").textContent = n ? fmt(r / n) : "—"; $("#ld-rw").textContent = n ? fmt(w) : "—";
+    let msg;
+    if (w > CAP) msg = `🚨 光寫入就有 ${fmt(w)} QPS，超過單台上限。不管加多少 replica 都沒用：每台 replica 也要重播同樣的 ${fmt(w)} 個寫入。這時要靠 sharding 或減少寫入。`;
+    else if (n && perR > CAP && w > CAP * 0.6) msg = `⚠️ Replica 過載，而且其中 ${fmt(w)} 是重播寫入的成本，加 replica 的效益越來越低。`;
+    else if (n && perR > CAP) msg = "⚠️ Replica 過載：再加幾台 replica 分攤讀取就好，因為讀取佔大宗。";
+    else if (!n && pLoad > CAP) msg = "⚠️ 只有一台資料庫，讀寫全擠在一起。加幾台 replica 試試。";
+    else msg = "✅ 每台都在上限內。試著把讀取比例拉低（寫入變多），再一直加 replica，看看會發生什麼事。";
+    $("#ld-msg").textContent = msg;
+  }
+  ["#ld-qps", "#ld-read", "#ld-n"].forEach((s) => $(s).addEventListener("input", ldUpdate));
+  $("#ld-preset").addEventListener("click", () => { $("#ld-qps").value = 10000; $("#ld-read").value = 95; $("#ld-n").value = 3; ldUpdate(); });
+  ldUpdate();
+
+  /* ===================== 1. 為什麼只讓一台寫 ===================== */
+  let whyMode = "multi", whyBusy = false;
+  const whySeg = segmented($("#why-mode"), (v) => { whyMode = v; whyReset(); });
+  function whyReset() {
+    const single = whyMode === "single";
+    $("#why-a [data-name]").textContent = single ? "Primary" : "資料庫 A";
+    $("#why-b [data-name]").textContent = single ? "Replica" : "資料庫 B";
+    $$("#s-why [data-qty]").forEach((q) => (q.textContent = "1"));
+    $$("#s-why [data-orders]").forEach((o) => o.replaceChildren());
+    $("#why-log").replaceChildren();
+  }
+  $("#why-go").addEventListener("click", async () => {
+    if (whyBusy) return; whyBusy = true; whyReset();
+    const log = $("#why-log"), qa = $("#why-a [data-qty]"), qb = $("#why-b [data-qty]");
+    const oa = $("#why-a [data-orders]"), ob = $("#why-b [data-orders]");
+    if (whyMode === "multi") {
+      await sleep(300);
+      qa.textContent = "0"; oa.append(el("span", { class: "ok" }, "甲 ✓"));
+      qb.textContent = "0"; ob.append(el("span", { class: "ok" }, "乙 ✓"));
+      logTo(log, "甲在 A 台下單，A 看到庫存 1，改成 0。同一瞬間乙在 B 台下單，B 還沒收到 A 的更新，也看到 1，也改成 0。");
+      await sleep(900);
+      logTo(log, "兩台互相同步後都是 0，但兩筆訂單都成功了，商品只有一件：寫入衝突。", "bad");
+      toast("😱 超賣了！");
+    } else {
+      await sleep(300);
+      qa.textContent = "0"; oa.append(el("span", { class: "ok" }, "甲 ✓"));
+      logTo(log, "兩筆寫入都送到 primary，primary 替它們排出唯一順序。甲先到：庫存 1 → 0，成功。");
+      await sleep(700);
+      oa.append(el("span", { class: "no" }, "乙 ✕"));
+      logTo(log, "乙再來時，primary 看到庫存是 0，下單失敗。", "good");
+      await sleep(600);
+      qb.textContent = "0";
+      logTo(log, "Replica 照同樣的順序重播，最後也得到庫存 0，和 primary 一致。");
+    }
+    whyBusy = false;
+  });
+  $("#why-reset").addEventListener("click", whyReset);
+
+  /* ===================== 1. 書中四處修正 ===================== */
+  const MYTHS = [
+    ["“A master database generally only supports write operations.”", "<b>Primary 能讀也能寫</b>，只是通常把讀分流出去。交易內的讀，以及需要最新資料的讀，常常仍走 primary。"],
+    ["圖 1-5、1-6 的資料庫之間畫了雙向箭頭", "<b>主從複製的資料流是單向的</b>：primary → replica。反向只有進度回報（ack）。"],
+    ["“…you do not need to worry about data loss…”", "<b>過於樂觀。</b>非同步複製下，primary 突然掛掉，尚未傳出的寫入就會遺失。"],
+    ["有了多份副本，資料就安全了", "<b>Replication 不是 backup。</b>誤下 DELETE 或 DROP TABLE 會很快同步到所有 replica，仍需要備份和時間點還原（PITR）。"],
+  ];
+  MYTHS.forEach(([q, f], i) => {
+    const fix = el("div", { class: "fix" }); fix.innerHTML = f;
+    const b = el("button", { class: "myth", type: "button", "aria-pressed": "false", "aria-label": `第 ${i + 1} 處：點擊看修正` },
+      el("span", { class: "lbl" }, `書上說 · ${i + 1}`), el("span", { class: "quote" }, q), fix, el("span", { class: "tap" }, "點我看實際情況 →"));
+    b.addEventListener("click", () => {
+      const on = b.classList.toggle("on"); b.setAttribute("aria-pressed", String(on));
+      $(".tap", b).textContent = on ? "↺ 再點一次看原文" : "點我看實際情況 →";
+      $(".lbl", b).textContent = on ? `實際上 · ${i + 1}` : `書上說 · ${i + 1}`;
+    });
+    $("#myths").append(b);
+  });
+
+  /* ===================== 1. Replication 不是 backup ===================== */
+  const BK = [["🗄️ Primary", ""], ["📀 Replica 1", ""], ["📀 Replica 2", ""], ["💾 昨晚備份＋WAL", "backup"]];
+  function bkReset() {
+    const box = $("#bk-dbs"); box.replaceChildren();
+    BK.forEach(([n, c], i) => box.append(el("div", { class: "dbbox " + c, id: "bk-" + i }, el("h5", {}, n),
+      ...["users", "orders", "products"].map((t) => el("div", { class: "tbl", "data-t": t }, "▦ " + t)))));
+    $("#bk-log").replaceChildren(); $("#bk-drop").disabled = false; $("#bk-restore").disabled = true;
+  }
+  $("#bk-drop").addEventListener("click", async () => {
+    $("#bk-drop").disabled = true;
+    const log = $("#bk-log");
+    $('#bk-0 [data-t="orders"]').classList.add("gone"); $("#bk-0").classList.add("hit");
+    logTo(log, "10:42:07 有人在 primary 上誤下 DROP TABLE orders。", "bad");
+    for (const i of [1, 2]) {
+      await sleep(700);
+      $(`#bk-${i} [data-t="orders"]`).classList.add("gone"); $(`#bk-${i}`).classList.add("hit");
+      logTo(log, `Replica ${i} 忠實重播了這個操作，orders 也不見了。`, "bad");
+    }
+    await sleep(500);
+    logTo(log, "所有副本都一樣「正確地」錯了。只有備份還有 orders。");
+    $("#bk-restore").disabled = false;
+  });
+  $("#bk-restore").addEventListener("click", async () => {
+    $("#bk-restore").disabled = true;
+    logTo($("#bk-log"), "用昨晚的完整備份，再重播 WAL（寫入日誌）到 10:42:06，也就是誤刪的前一秒。");
+    for (const i of [0, 1, 2]) {
+      await sleep(500);
+      $(`#bk-${i} [data-t="orders"]`).classList.remove("gone"); $(`#bk-${i}`).classList.remove("hit"); $(`#bk-${i}`).classList.add("heal");
+    }
+    logTo($("#bk-log"), "時間點還原（PITR）完成，orders 回來了。Replication 管可用性，backup 管「回到過去」。", "good");
+  });
+  $("#bk-reset").addEventListener("click", bkReset);
+  bkReset();
+
+  /* ===================== 2. N-1 ===================== */
+  let n1Down = false;
+  function n1Update(shake) {
+    const n = +$("#n1-n").value, load = +$("#n1-load").value, max = +$("#n1-max").value;
+    $("#n1-n-o").textContent = n; $("#n1-load-o").textContent = load + "%"; $("#n1-max-o").textContent = max + "%";
+    const normal = load / n, after = load / (n - 1), cap = ((n - 1) / n) * max, need = Math.ceil(load / max) + 1;
+    const cur = n1Down ? after : normal;
+    const farm = $("#n1-farm"); farm.replaceChildren();
+    for (let i = 0; i < n; i++) {
+      const down = n1Down && i === 0, v = down ? 0 : cur, over = !down && v > 100;
+      const color = v > 100 ? "var(--red)" : v > max ? "var(--orange)" : "var(--green)";
+      farm.append(el("div", { class: "srv" + (down ? " down" : "") + (over && shake ? " over" : ""), role: "img", "aria-label": `Replica ${i + 1}：${down ? "故障" : Math.round(v) + "%"}` },
+        el("div", { class: "ico" }, "📀"), el("div", { class: "lbl" }, `Replica ${i + 1}`),
+        el("div", { class: "bar" }, el("i", { style: { height: Math.min(v, 100) + "%", background: color } }), el("span", { class: "line", style: { bottom: max + "%" } })),
+        el("div", { class: "pct", style: { color: v > 100 ? "var(--red)" : "" } }, down ? "—" : Math.round(v) + "%")));
+    }
+    const set = (id, txt, bad) => { const e = $(id); e.textContent = txt; e.parentElement.className = "stat" + (bad === true ? " bad" : bad === false ? " good" : ""); };
+    set("#n1-normal", Math.round(normal) + "%", normal > cap);
+    set("#n1-after", Math.round(after) + "%", after > max);
+    set("#n1-cap", Math.round(cap) + "%");
+    set("#n1-need", need + " 台", n < need);
+    let msg;
+    if (n1Down && after > 100) msg = `💥 壞一台後，剩下 ${n - 1} 台每台要扛 ${Math.round(after)}%，超過 100%。它們會變慢、甚至跟著掛掉：這就是連鎖故障，本來只壞一台，結果全倒。`;
+    else if (n1Down && after > max) msg = `⚠️ 壞一台後每台 ${Math.round(after)}%，雖然沒爆，但超過你設定的 ${max}% 上限，沒有餘裕應付尖峰。`;
+    else if (n1Down) msg = `✅ 壞一台後每台 ${Math.round(after)}%，仍在 ${max}% 以內。這就是用 N-1 規劃的效果。`;
+    else if (normal > cap) msg = `平時每台 ${Math.round(normal)}%，看起來很安全，但超過 N-1 上限 ${Math.round(cap)}%。按「壞一台」試試。總負載 ${load}% 需要壞一台後仍有 ${Math.ceil(load / max)} 台，所以至少 ${need} 台。`;
+    else msg = `平時每台 ${Math.round(normal)}%，低於 N-1 上限 ${Math.round(cap)}%。按「壞一台」驗證看看。`;
+    $("#n1-msg").textContent = msg;
+  }
+  ["#n1-n", "#n1-load", "#n1-max"].forEach((s) => $(s).addEventListener("input", () => n1Update(false)));
+  $("#n1-kill").addEventListener("click", () => { n1Down = true; n1Update(true); });
+  $("#n1-fix").addEventListener("click", () => { n1Down = false; n1Update(false); });
+  $("#n1-preset").addEventListener("click", () => { $("#n1-n").value = 3; $("#n1-load").value = 210; $("#n1-max").value = 80; n1Down = false; n1Update(false); });
+  n1Update(false);
+
+  /* ===================== 2. Failover ===================== */
+  const FO_STEPS = ["正常運作", "① 偵測故障", "② 選新 primary", "③ 隔離舊 primary", "④ 切換流量", "⑤ 處理遺失資料"];
+  let foI = 0;
+  const foBtns = FO_STEPS.map((t, i) => {
+    const b = el("button", { type: "button", role: "tab" }, t);
+    b.addEventListener("click", () => { foI = i; foRender(); });
+    $("#fo-steps").append(b); return b;
+  });
+  function foRender() {
+    const fence = $("#fo-fence").checked, i = foI;
+    foBtns.forEach((b, j) => { b.classList.toggle("cur", j === i); b.classList.toggle("done", j < i); b.setAttribute("aria-selected", String(j === i)); });
+    const old = $("#fo-old"), a = $("#fo-a"), b = $("#fo-b"), mon = $("#fo-mon");
+    [old, a, b, mon].forEach((n) => n.classList.remove("down", "glow", "err", "ok"));
+    const role = (id, txt, cls = "") => { const r = $(id); r.textContent = txt; r.className = "role " + cls; };
+    role("#fo-old-role", "Primary"); role("#fo-a-role", "Replica", "ok"); role("#fo-b-role", "Replica", "ok");
+    $("#fo-old-ver").textContent = "寫入到 #105"; $("#fo-old-ver").className = "ver";
+    $("#fo-a-ver").textContent = "已複製到 #103"; $("#fo-a-ver").className = "ver";
+    $("#fo-b-ver").textContent = "已複製到 #99"; $("#fo-b-ver").className = "ver";
+    $("#fo-mon-sub").textContent = "心跳正常"; $("#fo-app-sub").textContent = "寫入 → DB-1";
+    $("#fo-w1").classList.add("on"); $("#fo-w2").classList.remove("on");
+    const t = $("#fo-text"); t.className = "step-text";
+    let html = "";
+    if (i === 0) html = "DB-1 是 primary，已確認寫入到 #105。非同步複製下，DB-2 只複製到 #103，DB-3 落後更多到 #99。按「下一步」讓 DB-1 出事。";
+    if (i >= 1) { old.classList.add("down"); $("#fo-mon-sub").textContent = "3 次心跳沒回應"; mon.classList.add("glow"); }
+    if (i === 1) html = "<b>是真的掛了，還是網路慢？</b>Timeout 太短會誤判（把只是慢的 primary 換掉），太長則停機更久。這裡 3 次心跳沒回應，判定故障。";
+    if (i >= 2) { mon.classList.remove("glow"); role("#fo-a-role", "新 Primary"); a.classList.add("glow"); }
+    if (i === 2) html = "<b>選資料最新的 replica。</b>DB-2 到 #103，比 DB-3 的 #99 新，所以選 DB-2，並靠多數決達成共識，避免兩個協調者各選一台。";
+    if (i >= 3) {
+      if (fence) { role("#fo-old-role", "已隔離", "warn"); $("#fo-old-ver").textContent = "禁止寫入"; }
+      else { old.classList.remove("down"); old.classList.add("err"); role("#fo-old-role", "我還是 Primary！", "warn"); $("#fo-w1").classList.add("on"); }
+    }
+    if (i === 3) {
+      if (fence) html = "<b>Fencing：</b>撤銷 DB-1 的寫入權限、切斷它的連線（俗稱 STONITH，「先爆掉另一台的頭」）。這樣它恢復後也不能再收寫入。";
+      else { html = "💥 <b>沒有 fencing：</b>DB-1 只是網路斷了一下，恢復後以為自己還是 primary，繼續收寫入。現在有兩個 primary，這就是 <b>split-brain</b>，兩邊的資料會分歧。"; t.classList.add("bad"); }
+    }
+    if (i >= 4) {
+      $("#fo-w2").classList.add("on"); $("#fo-app-sub").textContent = fence ? "寫入 → DB-2" : "寫入 → DB-1 和 DB-2？";
+      role("#fo-b-role", "跟隨 DB-2", "ok");
+      if (fence) $("#fo-w1").classList.remove("on");
+    }
+    if (i === 4) { html = "<b>切換流量：</b>更新連線端點、DNS 或 proxy，讓應用程式改寫 DB-2；DB-3 改成跟隨 DB-2 複製。" + (fence ? "" : "但還有部分連線仍打到 DB-1，兩邊都在收寫入。"); if (!fence) t.classList.add("bad"); }
+    if (i === 5) {
+      $("#fo-old-ver").textContent = "#104、#105 未複製"; $("#fo-old-ver").className = "ver lost";
+      $("#fo-a-ver").textContent = fence ? "從 #104 繼續" : "#104 起分歧！"; if (!fence) $("#fo-a-ver").className = "ver lost";
+      html = fence
+        ? "<b>處理遺失的資料：</b>使用者已經收到「成功」的 #104、#105 只存在舊 DB-1 上。書中說的「recovery scripts」，實務上常是人工對帳：把這兩筆撈出來補寫，或通知使用者。<br>想避免這種遺失，就要用同步複製（下一章）。"
+        : "😵 <b>分歧資料：</b>除了 #104、#105 沒複製，兩個 primary 還各自收了新寫入，同一個編號可能代表不同資料。這時只能人工對帳，GitHub 2018 年的事故就是這種情況（第 5 章）。";
+      t.classList.add(fence ? "good" : "bad");
+    }
+    t.innerHTML = html;
+    $("#fo-prev").disabled = i === 0; $("#fo-next").disabled = i === FO_STEPS.length - 1;
+  }
+  $("#fo-next").addEventListener("click", () => { if (foI < FO_STEPS.length - 1) { foI++; foRender(); } });
+  $("#fo-prev").addEventListener("click", () => { if (foI > 0) { foI--; foRender(); } });
+  $("#fo-reset").addEventListener("click", () => { foI = 0; foRender(); });
+  $("#fo-fence").addEventListener("change", foRender);
+  foRender();
+
+  /* ===================== 2. 單點故障 ===================== */
+  const SPOF = [
+    ["🌐", "DNS", false, "通常由 DNS 服務商以多台伺服器提供，而且結果會被快取，一般不算這張圖裡的單點。"],
+    ["⚖️", "Load Balancer", true, "圖中只有一台，它掛了所有請求都進不來。實務上會用一對主備 LB，或雲端託管的 LB。"],
+    ["🖥️", "Web Server", false, "有兩台，而且<b>無狀態</b>，壞一台另一台接手，也能隨意加機器。"],
+    ["🗄️", "Primary", true, "寫入只有它能做。需要自動 failover（第 2 章）和 HA standby（第 3 章）。"],
+    ["📀", "Replica", false, "有多台，壞一台時讀取轉到其他台，只要容量按 N-1 規劃。"],
+  ];
+  SPOF.forEach(([ico, name, yes, why]) => {
+    const b = el("button", { type: "button", "aria-label": `${name} 是不是單點故障？` }, el("span", { class: "ico" }, ico), name);
+    b.addEventListener("click", () => {
+      b.classList.add(yes ? "yes" : "no");
+      const d = $("#spof-detail"); d.innerHTML = `${yes ? "🔴 <b>是單點。</b>" : "🟢 <b>不是單點。</b>"}${why}`;
+      d.style.animation = "none"; d.offsetHeight; d.style.animation = "";
+      if ($$("#spof button").every((x) => x.classList.contains("yes") || x.classList.contains("no")))
+        setTimeout(() => toast("下一步通常是加 cache 和 CDN：最便宜的查詢是根本沒打到資料庫的查詢。", 3200), 600);
+    });
+    $("#spof").append(b);
+  });
+
+  /* ===================== 3. 同步／非同步 ===================== */
+  let syMode = "async", syR2Down = false, syLastAck = null;
+  const SY_TXT = {
+    async: "非同步：primary 寫完就回覆成功，replica 之後再追。快，但 failover 可能掉資料。",
+    semi: "半同步：至少 1 台 replica 收到才回覆成功。折衷，寫入多一趟網路延遲。",
+    sync: "同步：指定的 replica 都確認才回覆成功。最安全，但最慢，replica 故障可能卡住寫入。",
+  };
+  function syLat() {
+    const far = $("#sy-far").checked;
+    const r1 = 2 + 1.5, r2 = far ? 2 + 120 : 2 + 1.5;
+    if (syMode === "async") return { user: 2, r1, r2 };
+    if (syMode === "semi") return { user: syR2Down ? r1 : Math.min(r1, r2), r1, r2 };
+    return { user: syR2Down ? Infinity : Math.max(r1, r2), r1, r2 };
+  }
+  function syRender() {
+    $("#sy-explain").textContent = SY_TXT[syMode];
+    const L = syLat(), far = $("#sy-far").checked, scale = 130;
+    const rows = [
+      ["Primary 寫入", 0, 2, "var(--blue)", "2 ms"],
+      ["Replica 1（同區）", 2, L.r1, "var(--green)", L.r1 + " ms"],
+      [`Replica 2（${far ? "跨洲" : "同區"}）`, 2, L.r2, syR2Down ? "var(--text-3)" : "var(--teal)", syR2Down ? "故障" : L.r2 + " ms"],
+      ["使用者收到成功", 0, Number.isFinite(L.user) ? L.user : scale, Number.isFinite(L.user) ? "var(--purple)" : "var(--red)", Number.isFinite(L.user) ? L.user + " ms" : "卡住"],
+    ];
+    const tl = $("#sy-tl"); tl.replaceChildren();
+    rows.forEach(([n, s, e, c, v]) => tl.append(el("div", { class: "tl-row" }, el("span", {}, n),
+      el("div", { class: "tl-track" }, el("i", { style: { left: (s / scale) * 100 + "%", width: (Math.max(e - s, 1) / scale) * 100 + "%", background: c } })),
+      el("span", { class: "v" }, v))));
+    const lat = $("#sy-lat"); lat.textContent = Number.isFinite(L.user) ? L.user + " ms" : "∞（卡住）";
+    lat.parentElement.className = "stat" + (!Number.isFinite(L.user) || L.user > 50 ? " bad" : L.user <= 2 ? " good" : "");
+  }
+  const sySeg = segmented($("#sy-mode"), (v) => { syMode = v; syLastAck = null; $("#sy-safe").textContent = "—"; $("#sy-safe").parentElement.className = "stat"; syRender(); });
+  $("#sy-far").addEventListener("change", syRender);
+  $("#sy-r2down").addEventListener("click", () => {
+    syR2Down = !syR2Down; $("#sy-r2down").textContent = syR2Down ? "🔧 修好 replica 2" : "🔌 讓 replica 2 故障"; syRender();
+    if (syR2Down) logTo($("#sy-log"), syMode === "sync" ? "Replica 2 故障：同步模式要等它確認，所有寫入都卡住了！實務上會設定只等指定的 standby，或自動降級。" : "Replica 2 故障，但這個模式不必等它，寫入照常。", syMode === "sync" ? "bad" : "");
+  });
+  $("#sy-write").addEventListener("click", () => {
+    const L = syLat();
+    if (!Number.isFinite(L.user)) { logTo($("#sy-log"), "寫入卡住：同步模式在等故障的 replica 2 確認。", "bad"); return; }
+    syLastAck = { mode: syMode };
+    const log = $("#sy-log");
+    if (syMode === "async") logTo(log, `寫入 ${L.user} ms 就回覆成功，這時 replica 還沒收到。`);
+    else if (syMode === "semi") logTo(log, `等最快的 1 台 replica 確認，${L.user} ms 回覆成功。`);
+    else logTo(log, `等所有 replica 確認，${L.user} ms 才回覆成功。${$("#sy-far").checked ? "跨洲的 replica 讓每次寫入都慢了 100 多毫秒，所以 standby 要放同區域。" : ""}`);
+  });
+  $("#sy-crash").addEventListener("click", () => {
+    const log = $("#sy-log"), safe = $("#sy-safe");
+    if (!syLastAck) { logTo(log, "先按「寫入一筆」，再讓 primary 當機。"); return; }
+    if (syLastAck.mode === "async") { safe.textContent = "遺失 ✕"; safe.parentElement.className = "stat bad"; logTo(log, "Primary 在回覆成功後立刻掛了，資料還沒傳到任何 replica：使用者以為成功的寫入遺失了。", "bad"); }
+    else { safe.textContent = "保住 ✓"; safe.parentElement.className = "stat good"; logTo(log, `至少一台 replica 在回覆成功前已收到資料，failover 到那台就不會遺失。${syLastAck.mode === "semi" ? "（半同步要 failover 到「確認過」的那台才行。）" : ""}`, "good"); }
+    syLastAck = null;
+  });
+  syRender();
+
+  /* ===================== 3. 陷阱題 ===================== */
+  function sbShow(kind) {
+    const set = (id, v, bad) => { const s = $(id); $(".v", s).textContent = v; s.className = "stat " + (bad ? "bad" : "good"); };
+    if (kind === "replica") {
+      set("#sb-s1", "#497–#500 共 4 筆", true); set("#sb-s2", "70% 讀＋全部寫入", true); set("#sb-s3", "105%", true);
+      $("#sb-msg").innerHTML = "⚠️ 兩個風險：① Read replica 是非同步的，只複製到 #496，<b>已確認的寫入會遺失</b>；② 它本來就扛 70% 讀取，升級後還要接下所有寫入，原本的讀取也得轉給剩下 2 台，每台變 105%，<b>可能因此過載</b>。";
+    } else {
+      set("#sb-s1", "0 筆", false); set("#sb-s2", "只有寫入", false); set("#sb-s3", "70%", false);
+      $("#sb-msg").innerHTML = "✅ HA standby 是同步複製，擁有每一筆已回報成功的寫入；它平時不服務讀取，接手後只處理寫入，三台 read replica 的讀取負載完全不受影響。";
+    }
+  }
+  $("#sb-replica").addEventListener("click", () => sbShow("replica"));
+  $("#sb-standby").addEventListener("click", () => sbShow("standby"));
+
+  /* ===================== 3. Replication lag ===================== */
+  let lagMode = "none", lagTimer = null, lagUntil = 0, stickyUntil = 0, lagWriteLsn = 0, lagRepLsn = 0;
+  const lag = { p: "Milan", r: "Milan" };
+  const LAG_TXT = {
+    none: "所有讀取都走 replica。剛寫入後立刻重新整理，就可能讀到舊名字。",
+    sticky: "寫入後 5 秒內，這位使用者的讀取都走 primary（其他使用者仍讀 replica）。簡單，但 replica 落後超過 5 秒時仍會出錯。",
+    lsn: "記下寫入時的 log 位置（LSN）。讀取前檢查 replica 是否已重播到這個位置，沒有就改走 primary；一追上就回到 replica。",
+  };
+  const lagSeg = segmented($("#lag-mode"), (v) => { lagMode = v; $("#lag-explain").textContent = LAG_TXT[v]; });
+  $("#lag-explain").textContent = LAG_TXT.none;
+  $("#lag-sec").addEventListener("input", () => ($("#lag-sec-o").textContent = $("#lag-sec").value + " 秒"));
+  function lagTick() {
+    const left = Math.max(0, lagUntil - Date.now());
+    $("#lag-cd").textContent = left ? (left / 1000).toFixed(1) + " 秒" : "已追上";
+    $("#lag-r").classList.toggle("stale", !!left);
+    if (!left) { lag.r = lag.p; lagRepLsn = lagWriteLsn; $("#lag-rv").textContent = lag.r; clearInterval(lagTimer); lagTimer = null; }
+  }
+  $("#lag-save").addEventListener("click", () => {
+    const v = $("#lag-input").value.trim() || "Milan";
+    lag.p = v; lagWriteLsn++; $("#lag-pv").textContent = v;
+    const sec = +$("#lag-sec").value;
+    lagUntil = Date.now() + sec * 1000; stickyUntil = Date.now() + 5000;
+    $("#lag-name").textContent = v; $("#lag-av").textContent = [...v][0] || "?"; $("#lag-name").classList.remove("stale");
+    $("#lag-src").textContent = "剛儲存（畫面直接顯示送出的值）";
+    logTo($("#lag-log"), `寫入 primary：名字改成「${v}」（LSN ${lagWriteLsn}）。Replica 預計 ${sec} 秒後追上。`);
+    if (lagTimer) clearInterval(lagTimer);
+    lagTimer = setInterval(lagTick, 100); lagTick();
+  });
+  $("#lag-refresh").addEventListener("click", () => {
+    const now = Date.now(), caught = now >= lagUntil;
+    let from = "replica";
+    if (lagMode === "sticky" && now < stickyUntil) from = "primary";
+    if (lagMode === "lsn" && lagRepLsn < lagWriteLsn && !caught) from = "primary";
+    const val = from === "primary" ? lag.p : lag.r, stale = val !== lag.p;
+    $("#lag-name").textContent = val; $("#lag-av").textContent = [...val][0] || "?";
+    $("#lag-name").classList.toggle("stale", stale);
+    $("#lag-src").textContent = `從 ${from} 讀取`;
+    $("#lag-p").classList.toggle("serve", from === "primary"); $("#lag-r").classList.toggle("serve", from === "replica");
+    const why = lagMode === "sticky" ? (from === "primary" ? "（寫後 5 秒內，走 primary）" : "（已過 5 秒，回到 replica）")
+      : lagMode === "lsn" ? (from === "primary" ? `（replica 只到 LSN ${lagRepLsn}，還沒追上 ${lagWriteLsn}，改走 primary）` : "（replica 已追上，走 replica）") : "";
+    if (stale) logTo($("#lag-log"), `重新整理：從 replica 讀到舊名字「${val}」😱 ${why}`, "bad");
+    else logTo($("#lag-log"), `重新整理：讀到「${val}」${why}`, "good");
+  });
+
+  /* ===================== 4. Replication vs Sharding ===================== */
+  const LET = "ABCDEFGH".split(""), COLS = ["var(--blue)", "var(--green)", "var(--orange)", "var(--purple)", "var(--pink)", "var(--teal)", "var(--indigo)", "var(--red)"];
+  const shSeg = segmented($("#sh-mode"), (v) => shRender(v));
+  function shRender(mode) {
+    const g = $("#sh-grid"); g.replaceChildren();
+    for (let i = 0; i < 4; i++) {
+      const recs = mode === "rep" ? LET : LET.slice(i * 2, i * 2 + 2);
+      const w = mode === "rep" ? 100 : 25;
+      g.append(el("div", { class: "shard" },
+        el("h5", {}, mode === "rep" ? (i ? `Replica ${i}` : "Primary") : `Shard ${i}`, el("small", {}, `寫入 ${w}%`)),
+        el("div", {}, recs.map((r) => el("span", { class: "rec", style: { background: COLS[LET.indexOf(r)], animationDelay: LET.indexOf(r) * 30 + "ms" } }, r))),
+        el("div", { class: "bar2" }, el("i", { style: { width: w + "%", background: w === 100 ? "var(--red)" : "var(--green)" } }))));
+    }
+    $("#sh-hint").textContent = mode === "rep" ? "比喻：同一本書影印多份" : "比喻：百科全書拆成好幾冊";
+    $("#sh-msg").innerHTML = mode === "rep"
+      ? "每台存<b>同一份完整資料</b>，所以每台都要處理 100% 的寫入。它解決的是<b>讀取量與可用性</b>。"
+      : "每台存<b>不同的一部分</b>，理想情況下每台只處理約四分之一的寫入。它解決的是<b>寫入量與資料量</b>。";
+  }
+  shRender("rep");
+
+  /* ===================== 4. Shard key ===================== */
+  const KEYS = [
+    { id: "user", label: "hash(user_id)", fan: (q) => (q === "hot" ? 4 : 1) },
+    { id: "date", label: "建立日期", fan: (q) => (q === "hot" ? 4 : 1) },
+    { id: "country", label: "國家", fan: (q) => (q === "hot" ? 4 : 1) },
+  ];
+  let keySel = "user";
+  KEYS.forEach((k) => {
+    const b = el("button", { class: "chip-btn" + (k.id === keySel ? " sel" : ""), type: "button", role: "radio", "aria-checked": String(k.id === keySel) }, k.label);
+    b.addEventListener("click", () => { keySel = k.id; $$("#key-chips .chip-btn").forEach((x) => { x.classList.toggle("sel", x === b); x.setAttribute("aria-checked", String(x === b)); }); keyEmpty(); });
+    $("#key-chips").append(b);
+  });
+  function keyEmpty() {
+    const g = $("#key-grid"); g.replaceChildren();
+    for (let i = 0; i < 4; i++) g.append(el("div", { class: "shard", id: "ks-" + i }, el("h5", {}, `Shard ${i}`, el("small", {}, "0 筆")), el("div", { class: "bar2" }, el("i", { style: { width: "0%", background: "var(--green)" } }))));
+    $("#key-max").textContent = "—"; $("#key-fan").textContent = "—";
+    $("#key-msg").textContent = keySel === "user" ? "hash(user_id) 會把使用者打散。按「灌入」看看。" : keySel === "date" ? "依日期切：例如每一季一個 shard。按「灌入」看看。" : "依國家切：台灣一個 shard、日本一個……按「灌入」看看。";
+  }
+  function rng(seed) { return () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; }; }
+  $("#key-go").addEventListener("click", () => {
+    const r = rng(42), cnt = [0, 0, 0, 0];
+    for (let i = 0; i < 200; i++) {
+      let s;
+      if (keySel === "user") s = Math.floor(r() * 4);
+      else if (keySel === "date") s = 3; // 今天都落在「本季」的 shard
+      else { const x = r(); s = x < 0.62 ? 0 : x < 0.82 ? 1 : x < 0.94 ? 2 : 3; }
+      cnt[s]++;
+    }
+    const max = Math.max(...cnt);
+    cnt.forEach((c, i) => {
+      const s = $("#ks-" + i);
+      $("small", s).textContent = c + " 筆";
+      const pct = (c / 200) * 100;
+      $(".bar2 i", s).style.width = pct + "%"; $(".bar2 i", s).style.background = c > 80 ? "var(--red)" : c > 60 ? "var(--orange)" : "var(--green)";
+      s.classList.toggle("hot", c > 80);
+    });
+    $("#key-max").textContent = max + " 筆"; $("#key-max").parentElement.className = "stat " + (max > 80 ? "bad" : "good");
+    $("#key-msg").innerHTML = keySel === "user"
+      ? "✅ 寫入平均分散。同一個使用者的資料都在同一台，查「某位使用者的文章」只要問一個 shard。"
+      : keySel === "date"
+        ? "🔥 <b>熱點：</b>今天的寫入全部集中在同一台，其他三台閒著。用時間當 shard key 很常踩到這個坑。"
+        : "🔥 <b>分布不均：</b>大部分使用者在同一個國家，那台特別忙。資料分布不均時就得重新搬移。";
+  });
+  $("#key-q").addEventListener("click", () => {
+    $("#key-fan").textContent = "4 個"; $("#key-fan").parentElement.className = "stat bad";
+    $$("#key-grid .shard").forEach((s, i) => setTimeout(() => { s.style.boxShadow = "0 0 0 2px var(--accent)"; setTimeout(() => (s.style.boxShadow = ""), 700); }, i * 150));
+    $("#key-msg").innerHTML = "🔍 「全站最熱門文章」和 shard key 無關，所以每個 shard 都要問一遍，再把結果合併排序（scatter-gather）。shard 越多，這種查詢越慢。這也是跨 shard JOIN 困難的原因。";
+  });
+  keyEmpty();
+
+  /* ===================== 4. 加一台要搬多少 ===================== */
+  const RH_N = 500;
+  const hash = (x) => { x = ((x >>> 16) ^ x) * 0x45d9f3b; x = ((x >>> 16) ^ x) * 0x45d9f3b; return ((x >>> 16) ^ x) >>> 0; };
+  function ring(n) {
+    const pts = [];
+    for (let m = 0; m < n; m++) for (let v = 0; v < 64; v++) pts.push([hash(m * 1000 + v + 7) , m]);
+    return pts.sort((a, b) => a[0] - b[0]);
+  }
+  function ringOwner(pts, h) { for (const [p, m] of pts) if (h <= p) return m; return pts[0][1]; }
+  let rhMode = "mod";
+  const rhSeg = segmented($("#rh-mode"), (v) => { rhMode = v; rhReset(); });
+  const dots = [];
+  for (let i = 0; i < RH_N; i++) { const d = el("i"); dots.push(d); $("#rh-dots").append(d); }
+  const RH_TXT = {
+    mod: "shard = hash(key) % N。N 從 4 變 5，同一個 hash 除以 5 的餘數多半和除以 4 不同。",
+    ring: "Consistent hashing：把機器和 key 都放到一個環上，key 歸順時針遇到的第一台。加一台只會從鄰居手上分走一段。",
+    logical: "邏輯分片：先切成 64 個邏輯 shard（固定不變），再把邏輯 shard 分配給機器。加機器時只要搬幾個邏輯 shard。Figma 的 logical sharding 是類似的想法。",
+  };
+  function rhReset() { dots.forEach((d) => (d.className = "")); $("#rh-pct").textContent = "—"; $("#rh-pct").parentElement.className = "stat"; $("#rh-msg").textContent = RH_TXT[rhMode]; $("#rh-go").disabled = false; }
+  $("#rh-go").addEventListener("click", async () => {
+    $("#rh-go").disabled = true;
+    let moved = 0;
+    const r4 = ring(4), r5 = ring(5);
+    const logical = (n) => (k) => { const ls = hash(k) % 64; return n === 4 ? ls % 4 : (ls < 13 ? 4 : ls % 4); };
+    const l4 = logical(4), l5 = logical(5);
+    const res = [];
+    for (let k = 0; k < RH_N; k++) {
+      const h = hash(k + 99);
+      let a, b;
+      if (rhMode === "mod") { a = h % 4; b = h % 5; }
+      else if (rhMode === "ring") { a = ringOwner(r4, h); b = ringOwner(r5, h); }
+      else { a = l4(k + 99); b = l5(k + 99); }
+      res.push(a !== b); if (a !== b) moved++;
+    }
+    const fast = SD.reducedMotion();
+    for (let k = 0; k < RH_N; k++) { dots[k].className = res[k] ? "mv" : "st"; if (!fast && k % 25 === 24) await sleep(30); }
+    const pct = Math.round((moved / RH_N) * 100);
+    $("#rh-pct").textContent = pct + "%"; $("#rh-pct").parentElement.className = "stat " + (pct > 40 ? "bad" : "good");
+    $("#rh-msg").textContent = rhMode === "mod"
+      ? `😵 約 ${pct}% 的資料要搬家！大部分資料都得移動，搬遷期間的流量與風險都很高。`
+      : `✅ 只有約 ${pct}% 要搬，接近理論最少的 20%（新機器分到的份量）。`;
+  });
+  $("#rh-reset").addEventListener("click", rhReset);
+  rhReset();
+
+  /* ===================== 4. 擴展順序 ===================== */
+  const LADDER = [
+    ["優化查詢與索引", "最便宜", "解決：慢查詢、全表掃描。代價：幾乎沒有，先做這個。"],
+    ["升級機器（垂直擴展）", "花錢", "解決：CPU、記憶體、IOPS 不足。代價：有上限，而且仍是單點。"],
+    ["加 cache", "中等", "解決：重複的熱門讀取。代價：要處理快取失效，OpenAI 還要防止大量 key 同時失效造成的風暴。"],
+    ["加 read replica", "中等", "解決：讀取量與可用性。代價：replication lag、寫入仍受限於一台。"],
+    ["依功能拆庫", "較難", "解決：不同功能的負載互相干擾。代價：跨庫 JOIN 與交易變難。Figma 在 2022 年拆成約十二個資料庫。"],
+    ["Sharding", "最難回頭", "解決：單表的寫入量與資料量。代價：跨 shard JOIN／交易困難、shard key 選錯很痛、維運變多台。Figma 第一張表花了約九個月。"],
+  ];
+  const LCOL = ["var(--green)", "var(--green)", "var(--teal)", "var(--blue)", "var(--orange)", "var(--red)"];
+  LADDER.forEach(([t, d, x], i) => {
+    const b = el("button", { type: "button" }, el("span", { class: "n", style: { background: LCOL[i] } }, i + 1), el("span", {}, t), el("span", { class: "diff" }, d));
+    b.addEventListener("click", () => { $$("#ladder button").forEach((y) => y.classList.toggle("sel", y === b)); const m = $("#ladder-msg"); m.textContent = x; m.style.animation = "none"; m.offsetHeight; m.style.animation = ""; });
+    $("#ladder").append(b);
+  });
+
+  /* ===================== 5. 案例 ===================== */
+  const CASES = [
+    {
+      logo: "AI", color: "#10a37f", name: "OpenAI：單一 primary 撐起 ChatGPT",
+      situ: "8 億使用者、每秒數百萬次查詢，背後是一台 PostgreSQL primary 加近 50 台 read replica。負載以讀為主。要不要開始做 sharding？",
+      opts: ["開始對主資料庫做 sharding，一勞永逸", "維持單 primary，把容易切分的重寫入負載移走，並強化 replica、cache 與連線池"],
+      pick: 1,
+      result: "<b>他們選了維持單 primary。</b>Sharding 要改數百個 endpoint，可能耗時數月到數年；而負載以讀為主，現有架構還有餘裕。做法：重寫入負載移到 Azure Cosmos DB 等系統、主資料庫不再接受新表；primary 配一台持續同步的 hot standby；同一個 key 失效時只放一個請求去查資料庫；導入 PgBouncer 後平均建連時間從 50 ms 降到 5 ms。<br><b>代價：</b>寫入仍是弱點，過去 12 個月唯一的 PostgreSQL SEV-0 發生在 ImageGen 爆紅、寫入暴增逾 10 倍時。",
+      lesson: "先確認瓶頸是讀還是寫。讀多寫少時，簡單架構可以撐得比想像中遠。",
+    },
+    {
+      logo: "GH", color: "#24292f", name: "GitHub 2018：43 秒斷線換來 24 小時事故",
+      situ: "更換光纖設備造成美東網路中斷 43 秒。自動 failover 工具 Orchestrator 把 primary 切到美西。美東留有未複製的寫入，美西又收了 30 至 40 分鐘新寫入，兩邊已經分歧。你會怎麼做？",
+      opts: ["盡快切回美東，較快恢復，但丟失美西的新寫入", "保留美西資料，從備份重建美東，保住資料但長時間降級"],
+      pick: 1,
+      result: "<b>GitHub 選了保住資料。</b>他們暫停 webhook 和 Pages 建置來保護資料，最後服務降級 24 小時 11 分鐘；恢復期間數十台 replica 落後數小時，使用者會讀到不一致的資料。<br><b>事後改善：</b>禁止 Orchestrator 跨區提升 primary，並投入故障注入與混沌工程。這正是書中「promoting a new master is more complicated」的真實版本。",
+      lesson: "Failover 工具「照設計運作」不等於結果正確。跨區自動切換要先確認應用程式受得了延遲。",
+    },
+    {
+      logo: "F", color: "#a259ff", name: "Figma：replica 不夠用之後",
+      situ: "已有 cache、read replica 和約十二個依功能拆分的資料庫。部分表達到數 TB、數十億列，寫入最重的表即將超過 RDS 的 IOPS 上限，只剩數月緩衝。選哪個？",
+      opts: ["換成 CockroachDB、TiDB、Spanner 或 Vitess 等分散式資料庫", "改用 NoSQL", "在既有的 RDS Postgres 上自建 sharding，但縮小範圍"],
+      pick: 2,
+      result: "<b>他們選了自建 sharding。</b>換分散式資料庫的遷移風險太高，也會失去既有的 RDS 經驗；NoSQL 則幾乎要重寫後端。自建時刻意縮小範圍，例如不做跨 shard 的原子交易。<br><b>如何降低風險：</b>先做 logical sharding，用 view 讓應用以為已經分片，按百分比放量且可快速回退，驗證後才真正搬資料。第一張表花了約九個月，2023 年 9 月上線，切換時 primary 約有十秒部分不可用。",
+      lesson: "最佳方案取決於剩餘時間、團隊專長和能否回退，不只看技術優劣。",
+    },
+  ];
+  CASES.forEach((c) => {
+    const box = el("div", { class: "case" },
+      el("div", { class: "head" }, el("span", { class: "logo", style: { background: c.color } }, c.logo), el("b", {}, c.name)),
+      el("div", { class: "situ" }, c.situ));
+    const opts = el("div", { class: "opts" });
+    c.opts.forEach((o, i) => {
+      const b = el("button", { type: "button" }, o);
+      b.addEventListener("click", () => {
+        $$("button", opts).forEach((x, j) => { x.disabled = true; x.classList.toggle("picked", x === b); x.classList.toggle("chosen", j === c.pick); });
+        const rb = el("div", { class: "reveal-box" }); rb.innerHTML = (i === c.pick ? "✅ 和他們的選擇一樣。" : "🤔 他們選了另一個。") + "<br>" + c.result;
+        rb.append(el("blockquote", {}, "💡 啟示：" + c.lesson));
+        box.append(rb);
+      });
+      opts.append(b);
+    });
+    box.append(opts);
+    $("#cases").append(box);
+  });
+
+  /* ===================== 5. 其他概念與 AI 角度 ===================== */
+  SD.takeaways($("#more-concepts"), [
+    ["RPO／RTO", "RPO：最多能掉多少資料；RTO：最多能停多久。這兩個數字決定你該選哪種複製方式（例如 RPO = 0 就需要同步複製）。"],
+    ["CAP／PACELC", "網路分割時，要在一致性與可用性之間取捨；平時則是在延遲與一致性之間取捨。第 3 章的同步／非同步就是後者。"],
+    ["Connection pooling", "PostgreSQL 每個連線是一個 process，web server 一多，連線常比 CPU 先用完。OpenAI 用 PgBouncer 解決。"],
+    ["誰決定讀寫走哪裡？", "Figure 1-6 是 web server 自己判斷，也可以交給 ORM 或 proxy（如 ProxySQL、Pgpool-II）。"],
+  ]);
+  const AIQ = [
+    { q: "📚 RAG 檢索公司 wiki，文件 10 分鐘前改過一個錯字", a: [0], why: "通常可以容忍。但要監控「文件更新到可被檢索」的時間：RAG 的索引也是一種 replica。" },
+    { q: "🔒 某份文件剛被撤銷你的閱讀權限", a: [1], why: "權限和刪除不能容忍延遲。撤銷後若仍能被檢索到，就是資安問題。" },
+    { q: "🤖 Agent 的 tool A 剛建立訂單，tool B 馬上查詢訂單狀態", a: [1], why: "典型 read-your-writes。從 replica 讀到舊狀態，LLM 可能誤判失敗而重複下單。後續讀取要走 primary，寫入要設計成 idempotent。" },
+    { q: "📊 每晚批次重算全部 embedding，用來做離線評估", a: [0], why: "可以容忍舊資料，但要隔離工作負載：批次 embedding、評估和分析查詢不該和線上流量共用 replica。" },
+  ];
+  (function buildAI() {
+    const root = $("#ai-quiz"), opts = ["可以容忍", "不能容忍"];
+    AIQ.forEach((it) => {
+      const box = el("div", { class: "q-item" }, el("div", { class: "q-text" }, it.q)), row = el("div", { class: "btn-row" });
+      opts.forEach((o, oi) => {
+        const b = el("button", { class: "btn", type: "button" }, o);
+        b.addEventListener("click", () => {
+          $$(".btn", row).forEach((x) => x.classList.toggle("picked", x === b));
+          const right = it.a.includes(oi); box.classList.toggle("correct", right); box.classList.toggle("wrong", !right);
+          $(".q-ans", box)?.remove();
+          box.append(el("div", { class: "q-ans" }, (right ? "✅ " : `🤔 建議答案：${opts[it.a[0]]}。`) + it.why));
+        });
+        row.append(b);
+      });
+      box.append(row); root.append(box);
+    });
+  })();
+  SD.takeaways($("#ai-notes"), [
+    ["不要在等 LLM 回應時握著 DB 連線或交易", "LLM 動輒數秒到數十秒，會很快耗盡 connection pool。"],
+    ["Databricks Lakebase 的 replica 概念不同", "新增 replica 只是多掛一個運算節點到既有儲存上，不必複製整份資料。"],
+    ["Vector database 也會 sharding", "向量太多、一台放不下時，把索引切成多個 shard，每個 shard 各找 top-k，再合併排序。"],
+  ]);
+
+  /* ===================== 6. 關鍵結論與測驗 ===================== */
+  SD.takeaways($("#takeaways"), [
+    ["加 replica 只能擴展讀，不能擴展寫", "每台 replica 都要重播所有寫入；寫入到頂要靠 sharding 或減少寫入。"],
+    ["只讓 primary 寫，換來簡單的一致性", "Primary 替寫入排出唯一順序；代價是寫入受限於一台，replica 可能讀到舊資料。"],
+    ["Replication 不是 backup", "誤刪會同步到所有 replica，仍需要備份和時間點還原（PITR）。"],
+    ["Failover 的難點在偵測、fencing 與分歧資料", "沒有 fencing 就會 split-brain；容量要用 N-1 估，避免連鎖故障。"],
+    ["HA standby 與 read replica 目的不同", "Standby 同步複製、負責接手；read replica 非同步、負責分攤讀取。重要系統兩種都要。"],
+    ["Sharding 是擴展寫入的最後手段", "Shard key 決定成敗；先走完優化、升級、cache、replica、拆庫。"],
+  ]);
+  SD.finalQuiz({
+    root: $("#final-quiz"), scoreEl: $("#quiz-score"), resetBtn: $("#quiz-reset"), key: "sd-quiz:week-02",
+    items: [
+      { q: "寫入量已經到單台上限，加 10 台 replica 有用嗎？", o: ["有用，寫入會分攤到 10 台", "沒用，每台 replica 都要重播所有寫入"], a: 1, why: "Replica 只能分攤讀取；寫入要靠 sharding 或減少寫入。" },
+      { q: "使用者發文後重新整理，看不到自己的文章。最可能的原因？", o: ["Primary 寫入失敗", "讀取打到落後的 replica（replication lag）", "DNS 快取"], a: 1, why: "解法：寫後幾秒讀 primary、關鍵讀取走 primary，或等 LSN 追上。" },
+      { q: "有了 3 台 replica，還需要 backup 嗎？", o: ["不需要，已經有 3 份", "需要，誤刪會同步到所有 replica"], a: 1, why: "Replication 管可用性，backup 與 PITR 管「回到過去」。" },
+      { q: "3 台 replica 各跑 70%，壞一台後剩下每台約多少？", o: ["70%", "93%", "105%"], a: 2, why: "總負載 210% ÷ 2 = 105%，會連鎖故障。按 N-1 規劃需要 4 台。" },
+      { q: "Primary 恢復連線後仍以為自己是 primary、繼續收寫入，這叫什麼？", o: ["Replication lag", "Split-brain", "Hot spot"], a: 1, why: "Failover 時要先隔離（fencing）舊 primary。" },
+      { q: "用「建立日期」當 shard key，最可能出現什麼問題？", o: ["今天的寫入全擠在同一個 shard（熱點）", "跨 shard 查詢變少"], a: 0, why: "時間型 key 很容易造成熱點；hash(user_id) 通常分散得更平均。" },
+    ],
+  });
+
+  SD.initWeek({ id: "week-02" });
+})();
+</script>
+</body>
+</html>

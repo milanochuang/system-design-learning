@@ -280,6 +280,66 @@ pre:hover .copy-btn, pre .copy-btn:focus { opacity: 1; }
 
 .empty-state { height: 100%; display: grid; place-items: center; text-align: center; color: var(--text-2); padding: 40px; }
 .spinner { width: 22px; height: 22px; border-radius: 50%; border: 2.5px solid var(--fill-2); border-top-color: var(--accent); animation: spin 0.8s linear infinite; margin: 0 auto 10px; }
+/* ---------- 互動頁共用元件（舞台、封包、紀錄、統計、測驗、結論）---------- */
+.stage { position: relative; width: 100%; aspect-ratio: 16 / 8; min-height: 260px; max-height: 420px; background: var(--card-2); border-radius: var(--r-m); overflow: hidden; box-shadow: inset 0 0 0 0.5px var(--separator); }
+.stage svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.stage svg.wires line { stroke: var(--text-3); stroke-width: 0.35; stroke-dasharray: 1.2 1; vector-effect: none; }
+.stage svg.wires line.on { stroke: var(--accent); stroke-dasharray: none; }
+.node { position: absolute; transform: translate(-50%, -50%); width: 120px; text-align: center; padding: 10px 8px; border-radius: 12px; background: var(--card); box-shadow: var(--shadow-card); transition: box-shadow 0.3s, transform 0.3s var(--spring), opacity 0.3s, filter 0.3s; }
+.node .ico { font-size: 28px; line-height: 1.1; }
+.node .name { font-weight: 600; font-size: 13px; }
+.node .sub { font-size: 11px; color: var(--text-2); font-family: var(--mono); min-height: 1.4em; }
+.node.glow { box-shadow: 0 0 0 2px var(--accent), 0 6px 20px color-mix(in srgb, var(--accent) 35%, transparent); transform: translate(-50%, -50%) scale(1.06); }
+.node.down { filter: grayscale(1); opacity: 0.5; }
+.node.down::after { content: "✕ 故障"; position: absolute; top: -10px; right: -10px; background: var(--red); color: #fff; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px; }
+.node.err { animation: shake 0.4s; box-shadow: 0 0 0 2px var(--red); }
+.node.ok { box-shadow: 0 0 0 2px var(--green); }
+.packet { position: absolute; transform: translate(-50%, -50%); padding: 4px 10px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 40%, transparent); opacity: 0; pointer-events: none; z-index: 5; font-family: var(--mono); max-width: 46%; overflow: hidden; text-overflow: ellipsis; }
+.packet.show { opacity: 1; }
+.packet.red { background: var(--red); box-shadow: 0 4px 12px color-mix(in srgb, var(--red) 40%, transparent); }
+.packet.green { background: var(--green); }
+.log { margin-top: 12px; font-size: 13px; max-height: 210px; overflow-y: auto; display: grid; gap: 6px; }
+.log div { padding: 7px 12px; border-radius: 8px; background: var(--card-2); animation: pop 0.3s var(--spring); display: flex; gap: 10px; align-items: baseline; }
+.log div b { font-family: var(--mono); color: var(--accent); font-size: 12px; min-width: 1.6em; }
+.log div.bad { background: color-mix(in srgb, var(--red) 12%, transparent); }
+.log div.bad b { color: var(--red); }
+.log div.good { background: color-mix(in srgb, var(--green) 14%, transparent); }
+.log div.good b { color: var(--green); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 12px; }
+.stat { background: var(--card-2); border-radius: 10px; padding: 10px 12px; }
+.stat .k { font-size: 11.5px; color: var(--text-2); }
+.stat .v { font: 700 18px var(--mono); }
+.stat.bad .v { color: var(--red); }
+.stat.good .v { color: var(--green); }
+.q-list { display: grid; gap: 10px; }
+.q-item { padding: 12px 14px; border-radius: 12px; background: var(--card-2); transition: background 0.3s; }
+.q-item .q-text { font-weight: 500; margin-bottom: 8px; }
+.q-item .q-ans { font-size: 13.5px; color: var(--text-2); margin-top: 8px; animation: pop 0.3s var(--spring); }
+.q-item.correct { background: color-mix(in srgb, var(--green) 13%, transparent); }
+.q-item.wrong { background: color-mix(in srgb, var(--orange) 13%, transparent); }
+.q-item .btn.picked { box-shadow: 0 0 0 2px var(--text); }
+.bars { display: grid; gap: 10px; }
+.bar-row { display: grid; grid-template-columns: 110px 1fr 90px; gap: 10px; align-items: center; font-size: 13px; }
+.bar-track { height: 22px; border-radius: 6px; background: var(--fill); overflow: hidden; position: relative; }
+.bar-track i { display: block; height: 100%; border-radius: 6px; transition: width 0.5s var(--spring); }
+.bar-row .v { font: 600 13px var(--mono); text-align: right; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip-btn { border: 0; cursor: pointer; font: 500 13px var(--font); padding: 7px 12px; border-radius: 999px; background: var(--fill); color: var(--text); transition: transform 0.2s var(--spring), background 0.2s; }
+.chip-btn:hover { transform: translateY(-1px); }
+.chip-btn.sel { background: var(--accent); color: #fff; }
+.takeaways details { background: var(--card); border-radius: 12px; box-shadow: var(--shadow-card); margin-bottom: 8px; overflow: hidden; }
+.takeaways summary { cursor: pointer; padding: 12px 16px; font-weight: 600; list-style: none; display: flex; gap: 12px; align-items: center; }
+.takeaways summary::-webkit-details-marker { display: none; }
+.takeaways summary .n { width: 24px; height: 24px; border-radius: 7px; background: var(--purple); color: #fff; display: grid; place-items: center; font-size: 12px; flex-shrink: 0; }
+.takeaways summary::after { content: "›"; margin-left: auto; font-size: 20px; color: var(--text-3); transition: transform 0.3s var(--spring); }
+.takeaways details[open] summary::after { transform: rotate(90deg); }
+.takeaways details > div { padding: 0 16px 14px 52px; color: var(--text-2); font-size: 14px; animation: pop 0.3s var(--ease); }
+.key-card { margin-top: 20px; }
+.key-card ol { margin: 0; padding-left: 1.3em; display: grid; gap: 4px; font-size: 14.5px; }
+.supp { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--teal) 18%, transparent); color: var(--teal); vertical-align: middle; margin-left: 6px; }
+.score { font: 700 28px var(--mono); }
+
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes pop { 0% { transform: scale(0.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
 @keyframes shake { 0%,100% { transform: translateX(0); } 20%,60% { transform: translateX(-5px); } 40%,80% { transform: translateX(5px); } }
