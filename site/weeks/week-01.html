@@ -13,7 +13,7 @@
 
     .comp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
     @media (min-width: 1280px) { .comp-grid { grid-template-columns: repeat(6, 1fr); } }
-    @media (max-width: 560px) { .comp-grid { grid-template-columns: repeat(2, 1fr); } .stage { aspect-ratio: 4 / 3.4; } .node { width: 92px; padding: 8px 4px; } .node .ico { font-size: 22px; } .node .sub { font-size: 10px; } }
+    @media (max-width: 560px) { .comp-grid { grid-template-columns: repeat(2, 1fr); } .stage { aspect-ratio: 4 / 3.4; } .stage .node { width: 92px; padding: 8px 4px; } .stage .node .ico { font-size: 22px; } .stage .node .sub { font-size: 10px; } }
     .comp { border: 0; text-align: left; cursor: pointer; background: var(--card-2); border-radius: 12px; padding: 12px; font: inherit; color: inherit; transition: transform 0.2s var(--spring), background 0.2s, box-shadow 0.2s; }
     .comp:hover { transform: translateY(-2px); }
     .comp.sel { background: var(--card); box-shadow: 0 0 0 2px var(--accent); }

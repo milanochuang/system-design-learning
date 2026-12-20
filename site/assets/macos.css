@@ -285,19 +285,19 @@ pre:hover .copy-btn, pre .copy-btn:focus { opacity: 1; }
 .stage svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .stage svg.wires line { stroke: var(--text-3); stroke-width: 0.35; stroke-dasharray: 1.2 1; vector-effect: none; }
 .stage svg.wires line.on { stroke: var(--accent); stroke-dasharray: none; }
-.node { position: absolute; transform: translate(-50%, -50%); width: 120px; text-align: center; padding: 10px 8px; border-radius: 12px; background: var(--card); box-shadow: var(--shadow-card); transition: box-shadow 0.3s, transform 0.3s var(--spring), opacity 0.3s, filter 0.3s; }
-.node .ico { font-size: 28px; line-height: 1.1; }
-.node .name { font-weight: 600; font-size: 13px; }
-.node .sub { font-size: 11px; color: var(--text-2); font-family: var(--mono); min-height: 1.4em; }
-.node.glow { box-shadow: 0 0 0 2px var(--accent), 0 6px 20px color-mix(in srgb, var(--accent) 35%, transparent); transform: translate(-50%, -50%) scale(1.06); }
-.node.down { filter: grayscale(1); opacity: 0.5; }
-.node.down::after { content: "✕ 故障"; position: absolute; top: -10px; right: -10px; background: var(--red); color: #fff; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px; }
-.node.err { animation: shake 0.4s; box-shadow: 0 0 0 2px var(--red); }
-.node.ok { box-shadow: 0 0 0 2px var(--green); }
-.packet { position: absolute; transform: translate(-50%, -50%); padding: 4px 10px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 40%, transparent); opacity: 0; pointer-events: none; z-index: 5; font-family: var(--mono); max-width: 46%; overflow: hidden; text-overflow: ellipsis; }
-.packet.show { opacity: 1; }
-.packet.red { background: var(--red); box-shadow: 0 4px 12px color-mix(in srgb, var(--red) 40%, transparent); }
-.packet.green { background: var(--green); }
+.stage .node { position: absolute; transform: translate(-50%, -50%); width: 120px; text-align: center; padding: 10px 8px; border-radius: 12px; background: var(--card); box-shadow: var(--shadow-card); transition: box-shadow 0.3s, transform 0.3s var(--spring), opacity 0.3s, filter 0.3s; }
+.stage .node .ico { font-size: 28px; line-height: 1.1; }
+.stage .node .name { font-weight: 600; font-size: 13px; }
+.stage .node .sub { font-size: 11px; color: var(--text-2); font-family: var(--mono); min-height: 1.4em; }
+.stage .node.glow { box-shadow: 0 0 0 2px var(--accent), 0 6px 20px color-mix(in srgb, var(--accent) 35%, transparent); transform: translate(-50%, -50%) scale(1.06); }
+.stage .node.down { filter: grayscale(1); opacity: 0.5; }
+.stage .node.down::after { content: "✕ 故障"; position: absolute; top: -10px; right: -10px; background: var(--red); color: #fff; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px; }
+.stage .node.err { animation: shake 0.4s; box-shadow: 0 0 0 2px var(--red); }
+.stage .node.ok { box-shadow: 0 0 0 2px var(--green); }
+.stage .packet { position: absolute; transform: translate(-50%, -50%); padding: 4px 10px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 40%, transparent); opacity: 0; pointer-events: none; z-index: 5; font-family: var(--mono); max-width: 46%; overflow: hidden; text-overflow: ellipsis; }
+.stage .packet.show { opacity: 1; }
+.stage .packet.red { background: var(--red); box-shadow: 0 4px 12px color-mix(in srgb, var(--red) 40%, transparent); }
+.stage .packet.green { background: var(--green); }
 .log { margin-top: 12px; font-size: 13px; max-height: 210px; overflow-y: auto; display: grid; gap: 6px; }
 .log div { padding: 7px 12px; border-radius: 8px; background: var(--card-2); animation: pop 0.3s var(--spring); display: flex; gap: 10px; align-items: baseline; }
 .log div b { font-family: var(--mono); color: var(--accent); font-size: 12px; min-width: 1.6em; }
