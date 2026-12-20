@@ -91,6 +91,7 @@ source: https://...     # 選填，原始資料連結
    - 把 `site/`、`notes/` 與 `weeks.json` 組成 `_site/`，使用 `actions/deploy-pages` 部署。`weeks.json` 與 `_site/` 不進版控。
    - 若某週還沒有互動頁（`hasPage: false`），外殼直接用 marked 渲染該週筆記，並標示「互動版製作中」。這樣新筆記一推上去，新頁籤就會出現。
 2. **產生互動頁（在本機用 Claude Code，不需要 API key）**：互動頁由成員在自己電腦上的 Claude Code 產生，CI 不呼叫 Claude。
+   - 執行 `npm run missing-pages` 可列出還沒有互動頁的週次。
    - 在 repo 根目錄開啟 Claude Code，輸入 `/new-week N`（或直接說「依 CLAUDE.md 產生第 N 週互動頁」）。
    - Claude 讀取 `notes/week_NN.md`，依本檔第 2、3 節產生 `site/weeks/week-NN.html`，在本機建置預覽後，開新分支、commit 並推上去、開 PR。
    - 合併到 `master` 後由部署流程上線。在互動頁完成前，新筆記已經以 markdown 備援版出現在新頁籤。
