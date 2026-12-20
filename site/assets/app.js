@@ -66,8 +66,12 @@
     }
     container.setAttribute("role", "tablist");
     buttons().forEach((b) => { b.setAttribute("role", "tab"); b.addEventListener("click", () => select(b)); });
-    const initial = buttons().find((b) => b.getAttribute("aria-selected") === "true") || buttons()[0];
-    requestAnimationFrame(() => select(initial, false, false));
+    // 下一個影格才決定初始選項：若建立後已經被 select() 選過（例如外殼依網址選了第 2 週），就保留那個選擇
+    requestAnimationFrame(() => {
+      const initial = buttons().find((b) => b.classList.contains("active"))
+        || buttons().find((b) => b.getAttribute("aria-selected") === "true") || buttons()[0];
+      select(initial, false, false);
+    });
     // 字型載入或尺寸改變後重新量測，避免指示塊與按鈕錯位
     const remeasure = () => move(buttons().find((b) => b.classList.contains("active")), false);
     window.addEventListener("resize", remeasure);
