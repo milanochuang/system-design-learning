@@ -3,6 +3,8 @@ description: 依 CLAUDE.md 為第 N 週筆記產生互動網頁並開 PR
 argument-hint: <週次，例如 2>
 ---
 
+# 產生第 $ARGUMENTS 週互動網頁
+
 請為第 $ARGUMENTS 週產生互動網頁：
 
 1. 讀取 `CLAUDE.md` 的全部規範，以及 `notes/` 中 frontmatter `week` 為 $ARGUMENTS 的筆記。
