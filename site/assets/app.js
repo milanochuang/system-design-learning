@@ -307,7 +307,7 @@
 
     let current = null;
     function show(weekNum) {
-      const entry = weeks.find((w) => String(w.week) === String(weekNum)) || weeks[weeks.length - 1];
+      const entry = weeks.find((w) => String(w.week) === String(weekNum)) || weeks[0];
       if (!entry || current === entry.week) return;
       current = entry.week;
       if (location.hash !== `#week-${entry.week}`) history.replaceState(null, "", `#week-${entry.week}`);
@@ -327,7 +327,8 @@
     const seg = segmented(tabsEl, (v) => show(v));
     const fromHash = () => (location.hash.match(/^#week-(\d+)/) || [])[1];
     window.addEventListener("hashchange", () => show(fromHash()));
-    show(fromHash() || weeks[weeks.length - 1].week);
+    // 沒有指定週次（#week-N）時，預設顯示第一週（Milan 的偏好：從頭讀起）
+    show(fromHash() || weeks[0].week);
 
     // 主題切換（自動／淺色／深色）
     if (themeEl) {
