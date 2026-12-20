@@ -152,6 +152,72 @@
     items.forEach((i) => io.observe(i));
   }
 
+  /* ---------- 互動頁共用小工具 ---------- */
+  const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // 在紀錄框加一行編號說明；kind 可為 "good"、"bad"
+  function logTo(box, text, kind = "") {
+    const n = box.children.length + 1;
+    box.append(el("div", { class: kind }, el("b", {}, String(n)), el("span", {}, text)));
+    box.scrollTop = box.scrollHeight;
+  }
+
+  // 讓一個 .packet 從 from 元素飛到 to 元素（兩者都在 stage 內）；尊重 prefers-reduced-motion
+  async function fly(stage, label, from, to, { cls = "", ms = 600 } = {}) {
+    const d = reducedMotion() ? 0 : ms;
+    const center = (node) => {
+      const r = node.getBoundingClientRect(), s = stage.getBoundingClientRect();
+      return [r.left - s.left + r.width / 2, r.top - s.top + r.height / 2];
+    };
+    const p = el("div", { class: `packet show ${cls}`, "aria-hidden": "true" }, label);
+    const [x0, y0] = center(from), [x1, y1] = center(to);
+    Object.assign(p.style, { left: x0 + "px", top: y0 + "px", transition: "none" });
+    stage.append(p);
+    p.offsetHeight;
+    p.style.transition = `left ${d}ms var(--ease), top ${d}ms var(--ease)`;
+    Object.assign(p.style, { left: x1 + "px", top: y1 + "px" });
+    await sleep(d + 30);
+    p.remove();
+  }
+
+  // 可收合的關鍵結論清單：items = [[標題, 說明], ...]
+  function takeaways(root, items) {
+    items.forEach(([t, d], i) => root.append(el("details", {}, el("summary", {}, el("span", { class: "n" }, i + 1), t), el("div", {}, d))));
+  }
+
+  // 期末測驗：items = [{ q, o: [選項], a: 正確索引, why }]；作答紀錄存在 localStorage
+  function finalQuiz({ root, scoreEl, resetBtn, items, key }) {
+    function build() {
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem(key) || "{}"); } catch {}
+      root.replaceChildren();
+      const score = () => {
+        const s = Object.entries(saved).filter(([i, v]) => items[i].a === v).length;
+        scoreEl.textContent = `${s} / ${items.length}`;
+        if (Object.keys(saved).length === items.length && s === items.length) toast("🏆 全對！");
+      };
+      items.forEach((it, qi) => {
+        const box = el("div", { class: "q-item" }, el("div", { class: "q-text" }, `${qi + 1}. ${it.q}`));
+        const row = el("div", { class: "btn-row" });
+        const answer = (oi, silent) => {
+          $$(".btn", row).forEach((x, xi) => { x.classList.toggle("picked", xi === oi); x.disabled = true; });
+          const right = oi === it.a;
+          box.classList.add(right ? "correct" : "wrong");
+          box.append(el("div", { class: "q-ans" }, (right ? "✅ 正確。" : `❌ 正確答案：${it.o[it.a]}。`) + it.why));
+          saved[qi] = oi;
+          try { localStorage.setItem(key, JSON.stringify(saved)); } catch {}
+          if (!silent) score();
+        };
+        it.o.forEach((o, oi) => { const b = el("button", { class: "btn", type: "button" }, o); b.addEventListener("click", () => answer(oi)); row.append(b); });
+        box.append(row); root.append(box);
+        if (saved[qi] != null) answer(saved[qi], true);
+      });
+      score();
+    }
+    resetBtn?.addEventListener("click", () => { try { localStorage.removeItem(key); } catch {} build(); });
+    build();
+  }
+
   /* ---------- 每週頁：目錄捲動定位 + 已讀進度 ---------- */
   function initWeek(opts = {}) {
     const weekId = opts.id || document.body.dataset.week || location.pathname;
@@ -216,6 +282,7 @@
   // weeks.json 在部署時由 scripts/build-manifest.mjs 產生；本機直接開檔或尚未建置時，用這份預設清單。
   const FALLBACK_WEEKS = [
     { week: 1, title: "System Design Basics：主題整理", note: "notes/week_01.md", page: "weeks/week-01.html", hasPage: true },
+    { week: 2, title: "Database Replication：主從複製、容錯與 Sharding", note: "notes/week_02.md", page: "weeks/week-02.html", hasPage: true },
   ];
 
   async function loadManifest() {
@@ -316,5 +383,5 @@
     }
   }
 
-  window.SD = { $, $$, el, sleep, segmented, toast, renderMermaid, addCopyButtons, revealOnScroll, initWeek, initShell, isDark, applyTheme };
+  window.SD = { $, $$, el, sleep, segmented, toast, renderMermaid, addCopyButtons, revealOnScroll, initWeek, initShell, isDark, applyTheme, reducedMotion, logTo, fly, takeaways, finalQuiz };
 })();
