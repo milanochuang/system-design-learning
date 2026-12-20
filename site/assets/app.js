@@ -53,9 +53,10 @@
     function move(btn, animate = true) {
       if (!btn) return;
       if (!animate) thumb.style.transition = "none";
-      // offsetLeft 以容器內緣為準，已含 2px 內距，不需再修正
-      thumb.style.width = btn.offsetWidth + "px";
-      thumb.style.transform = `translateX(${btn.offsetLeft}px)`;
+      // 用 getBoundingClientRect 取得含小數的寬度與位置，避免 offsetWidth 取整造成 0.x px 的不切齊
+      const b = btn.getBoundingClientRect(), c = container.getBoundingClientRect();
+      thumb.style.width = b.width + "px";
+      thumb.style.transform = `translateX(${b.left - c.left - container.clientLeft + container.scrollLeft}px)`;
       if (!animate) { thumb.offsetHeight; thumb.style.transition = ""; }
     }
     function select(btn, fire = true, animate = true) {
