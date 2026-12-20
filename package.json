@@ -1,0 +1,14 @@
+{
+  "name": "system-design-learning",
+  "private": true,
+  "type": "module",
+  "description": "系統設計讀書會筆記與互動網站",
+  "scripts": {
+    "build": "node scripts/build-manifest.mjs",
+    "preview": "node scripts/build-manifest.mjs && npx --yes serve _site",
+    "missing-pages": "node scripts/build-manifest.mjs --missing"
+  },
+  "engines": {
+    "node": ">=18.17"
+  }
+}

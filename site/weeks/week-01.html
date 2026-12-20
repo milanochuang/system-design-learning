@@ -1,0 +1,1220 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>第 1 週 · System Design Basics</title>
+  <link rel="stylesheet" href="../assets/macos.css">
+  <style>
+    /* ===== 本週專用元件樣式 ===== */
+    .stage { position: relative; width: 100%; aspect-ratio: 16 / 8; min-height: 260px; background: var(--card-2); border-radius: var(--r-m); overflow: hidden; box-shadow: inset 0 0 0 0.5px var(--separator); }
+    .stage svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .stage svg.wires line { stroke: var(--text-3); stroke-width: 0.35; stroke-dasharray: 1.2 1; vector-effect: none; }
+    .stage svg.wires line.on { stroke: var(--accent); stroke-dasharray: none; }
+    .node { position: absolute; transform: translate(-50%, -50%); width: 120px; text-align: center; padding: 10px 8px; border-radius: 12px; background: var(--card); box-shadow: var(--shadow-card); transition: box-shadow 0.3s, transform 0.3s var(--spring), opacity 0.3s, filter 0.3s; }
+    .node .ico { font-size: 28px; line-height: 1.1; }
+    .node .name { font-weight: 600; font-size: 13px; }
+    .node .sub { font-size: 11px; color: var(--text-2); font-family: var(--mono); min-height: 1.4em; }
+    .node.glow { box-shadow: 0 0 0 2px var(--accent), 0 6px 20px color-mix(in srgb, var(--accent) 35%, transparent); transform: translate(-50%, -50%) scale(1.06); }
+    .node.down { filter: grayscale(1); opacity: 0.5; }
+    .node.down::after { content: "✕ 故障"; position: absolute; top: -10px; right: -10px; background: var(--red); color: #fff; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px; }
+    .node.err { animation: shake 0.4s; box-shadow: 0 0 0 2px var(--red); }
+    .node.ok { box-shadow: 0 0 0 2px var(--green); }
+    .packet { position: absolute; transform: translate(-50%, -50%); padding: 4px 10px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 40%, transparent); opacity: 0; pointer-events: none; z-index: 5; font-family: var(--mono); max-width: 46%; overflow: hidden; text-overflow: ellipsis; }
+    .packet.show { opacity: 1; }
+    .packet.red { background: var(--red); box-shadow: 0 4px 12px color-mix(in srgb, var(--red) 40%, transparent); }
+    .packet.green { background: var(--green); }
+    .cache-chip { position: absolute; left: 50%; transform: translateX(-50%); bottom: 10px; font-size: 11.5px; padding: 3px 10px; border-radius: 999px; background: var(--fill); color: var(--text-2); font-family: var(--mono); transition: background 0.3s; }
+    .cache-chip.hit { background: color-mix(in srgb, var(--green) 20%, transparent); color: var(--text); }
+
+    .log { margin-top: 12px; font-size: 13px; max-height: 210px; overflow-y: auto; display: grid; gap: 6px; }
+    .log div { padding: 7px 12px; border-radius: 8px; background: var(--card-2); animation: pop 0.3s var(--spring); display: flex; gap: 10px; align-items: baseline; }
+    .log div b { font-family: var(--mono); color: var(--accent); font-size: 12px; min-width: 1.6em; }
+    .log div.bad { background: color-mix(in srgb, var(--red) 12%, transparent); }
+    .log div.bad b { color: var(--red); }
+    .log div.good { background: color-mix(in srgb, var(--green) 14%, transparent); }
+    .log div.good b { color: var(--green); }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+
+    .comp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 560px) { .comp-grid { grid-template-columns: repeat(2, 1fr); } .stage { aspect-ratio: 4 / 3.4; } .node { width: 92px; padding: 8px 4px; } .node .ico { font-size: 22px; } .node .sub { font-size: 10px; } }
+    .comp { border: 0; text-align: left; cursor: pointer; background: var(--card-2); border-radius: 12px; padding: 12px; font: inherit; color: inherit; transition: transform 0.2s var(--spring), background 0.2s, box-shadow 0.2s; }
+    .comp:hover { transform: translateY(-2px); }
+    .comp.sel { background: var(--card); box-shadow: 0 0 0 2px var(--accent); }
+    .comp .ico { font-size: 22px; }
+    .comp .t { font-weight: 600; font-size: 13.5px; }
+    .comp .en { font-size: 11px; color: var(--text-3); }
+    .detail { margin-top: 12px; padding: 14px 16px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 8%, transparent); min-height: 64px; animation: pop 0.3s var(--spring); }
+
+    .dns-table td, .dns-table th { font-family: var(--mono); font-size: 13px; }
+    .flash { animation: flashbg 1.2s; }
+    @keyframes flashbg { 0%, 60% { background: color-mix(in srgb, var(--yellow) 45%, transparent); } 100% { background: transparent; } }
+    .ttl { font-family: var(--mono); font-size: 12px; }
+
+    .server-stack { display: grid; gap: 8px; max-width: 420px; margin: 0 auto; padding: 14px; border-radius: 16px; background: var(--card-2); box-shadow: inset 0 0 0 0.5px var(--separator); }
+    .server-stack .layer { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--card); box-shadow: var(--shadow-card); cursor: pointer; transition: transform 0.25s var(--spring), box-shadow 0.2s; border: 0; font: inherit; color: inherit; text-align: left; width: 100%; }
+    .server-stack .layer:hover { transform: scale(1.02); }
+    .server-stack .layer.sel { box-shadow: 0 0 0 2px var(--accent); }
+    .server-stack .layer .ico { font-size: 20px; }
+    .server-stack .cap { text-align: center; font-size: 12px; color: var(--text-3); }
+
+    .http-pane { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 640px) { .http-pane { grid-template-columns: 1fr; } }
+    .http-pane pre { margin: 0; min-height: 150px; font-size: 12.5px; white-space: pre-wrap; }
+    .http-pane h5 { margin: 0 0 6px; font-size: 12px; color: var(--text-2); font-weight: 600; }
+    .codes { display: grid; grid-template-columns: repeat(9, 1fr); gap: 8px; }
+    @media (max-width: 760px) { .codes { grid-template-columns: repeat(3, 1fr); } }
+    .code-chip { border: 0; cursor: pointer; border-radius: 10px; padding: 10px 6px; font: 700 18px/1 var(--mono); color: #fff; transition: transform 0.2s var(--spring), opacity 0.2s; }
+    .code-chip small { display: block; font: 500 10.5px/1.3 var(--font); margin-top: 4px; opacity: 0.9; }
+    .code-chip:hover { transform: translateY(-2px) scale(1.03); }
+    .code-chip.c2 { background: var(--green); }
+    .code-chip.c4 { background: var(--orange); }
+    .code-chip.c5 { background: var(--red); }
+    .code-chip.dim { opacity: 0.35; }
+    .code-chip.right { animation: pulse 0.5s; box-shadow: 0 0 0 3px var(--text); }
+    .code-chip.wrong { animation: shake 0.4s; }
+
+    .dots { display: flex; flex-wrap: wrap; gap: 4px; min-height: 60px; align-content: flex-start; }
+    .dots i { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); animation: pop 0.35s var(--spring) both; }
+    .big-num { font-size: 40px; font-weight: 700; letter-spacing: -0.02em; font-family: var(--mono); line-height: 1.1; }
+    .formula { font-family: var(--mono); font-size: 14px; color: var(--text-2); }
+
+    .farm { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: flex-end; min-height: 160px; padding: 14px; background: var(--card-2); border-radius: var(--r-m); }
+    .srv { width: 96px; border-radius: 12px; background: var(--card); box-shadow: var(--shadow-card); padding: 10px 8px; text-align: center; animation: pop 0.4s var(--spring); transition: height 0.4s var(--spring), filter 0.3s, opacity 0.3s; position: relative; }
+    .srv .ico { font-size: 22px; }
+    .srv .lbl { font-size: 11px; color: var(--text-2); }
+    .srv .meter { height: 8px; border-radius: 4px; background: var(--fill-2); overflow: hidden; margin-top: 6px; }
+    .srv .meter i { display: block; height: 100%; width: 0; border-radius: 4px; transition: width 0.5s var(--ease), background 0.3s; }
+    .srv .pct { font: 600 12px var(--mono); margin-top: 3px; }
+    .srv.down { filter: grayscale(1); opacity: 0.45; }
+    .srv.down::after { content: "重啟中…"; position: absolute; top: -9px; left: 50%; transform: translateX(-50%); background: var(--red); color: #fff; font-size: 10px; padding: 2px 6px; border-radius: 999px; white-space: nowrap; }
+    .lb { width: 100%; text-align: center; font-size: 12px; font-weight: 600; padding: 6px; border-radius: 8px; background: color-mix(in srgb, var(--purple) 15%, transparent); color: var(--purple); animation: pop 0.4s var(--spring); }
+    .stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 12px; }
+    .stat { background: var(--card-2); border-radius: 10px; padding: 10px 12px; }
+    .stat .k { font-size: 11.5px; color: var(--text-2); }
+    .stat .v { font: 700 18px var(--mono); }
+    .stat.bad .v { color: var(--red); }
+    .stat.good .v { color: var(--green); }
+
+    .evo { display: grid; gap: 8px; }
+    .evo-item { display: grid; grid-template-columns: 30px 1fr auto; gap: 12px; align-items: center; padding: 10px 14px; border-radius: 12px; background: var(--card-2); animation: pop 0.4s var(--spring); }
+    .evo-item .n { width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+    .evo-item .p { font-size: 13px; color: var(--text-2); }
+    .evo-item .c { font-weight: 600; font-size: 14px; }
+    .evo-item .chip { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 600; white-space: nowrap; }
+
+    .q-list { display: grid; gap: 10px; }
+    .q-item { padding: 12px 14px; border-radius: 12px; background: var(--card-2); transition: background 0.3s; }
+    .q-item .q-text { font-weight: 500; margin-bottom: 8px; }
+    .q-item .q-ans { font-size: 13.5px; color: var(--text-2); margin-top: 8px; animation: pop 0.3s var(--spring); }
+    .q-item.correct { background: color-mix(in srgb, var(--green) 13%, transparent); }
+    .q-item.wrong { background: color-mix(in srgb, var(--orange) 13%, transparent); }
+    .q-item .btn.picked { box-shadow: 0 0 0 2px var(--text); }
+
+    .model-view { min-height: 230px; animation: pop 0.35s var(--spring); }
+    .doc-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+    .doc-cards pre { margin: 0; font-size: 12.5px; }
+    .kv { display: grid; gap: 6px; font-family: var(--mono); font-size: 13px; }
+    .kv div { display: grid; grid-template-columns: 1fr auto 2fr; gap: 10px; align-items: center; padding: 8px 12px; border-radius: 8px; background: var(--card-2); }
+    .kv .arrow { color: var(--text-3); }
+    .fk { color: var(--purple); font-weight: 700; }
+
+    .nodes3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .dbnode { border-radius: 14px; background: var(--card-2); padding: 12px; min-height: 120px; transition: filter 0.3s, opacity 0.3s; position: relative; }
+    .dbnode h5 { margin: 0 0 8px; font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
+    .dbnode.down { filter: grayscale(1); opacity: 0.45; }
+    .rec { display: inline-block; margin: 3px; padding: 4px 9px; border-radius: 7px; font: 600 12px var(--mono); color: #fff; animation: pop 0.35s var(--spring) both; }
+    .rec.replica { opacity: 0.7; outline: 1.5px dashed rgba(255,255,255,0.8); outline-offset: -3px; }
+    .reads { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+    .reads span { font: 600 12px var(--mono); padding: 4px 10px; border-radius: 999px; }
+    .reads .ok { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+    .reads .no { background: color-mix(in srgb, var(--red) 15%, transparent); color: var(--red); text-decoration: line-through; }
+
+    .bars { display: grid; gap: 10px; }
+    .bar-row { display: grid; grid-template-columns: 110px 1fr 90px; gap: 10px; align-items: center; font-size: 13px; }
+    .bar-track { height: 22px; border-radius: 6px; background: var(--fill); overflow: hidden; position: relative; }
+    .bar-track i { display: block; height: 100%; border-radius: 6px; transition: width 0.5s var(--spring); }
+    .bar-row .v { font: 600 13px var(--mono); text-align: right; }
+
+    .poly { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+    @media (max-width: 640px) { .poly { grid-template-columns: 1fr; } }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip-btn { border: 0; cursor: pointer; font: 500 13px var(--font); padding: 7px 12px; border-radius: 999px; background: var(--fill); color: var(--text); transition: transform 0.2s var(--spring), background 0.2s; }
+    .chip-btn:hover { transform: translateY(-1px); }
+    .chip-btn.sel { background: var(--accent); color: #fff; }
+    .dbcard { padding: 12px 14px; border-radius: 12px; background: var(--card-2); margin-bottom: 8px; transition: box-shadow 0.3s, transform 0.3s var(--spring); }
+    .dbcard.hit { box-shadow: 0 0 0 2px var(--accent); transform: translateX(6px); }
+    .dbcard .t { font-weight: 600; }
+    .dbcard .d { font-size: 12.5px; color: var(--text-2); }
+
+    .tx { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; }
+    @media (max-width: 720px) { .tx { grid-template-columns: 1fr; } }
+    .sql-lines { font-family: var(--mono); font-size: 13px; background: var(--card-2); border-radius: var(--r-m); padding: 10px 0; box-shadow: inset 0 0 0 0.5px var(--separator); }
+    .sql-lines div { padding: 4px 14px; border-left: 3px solid transparent; transition: background 0.25s, border-color 0.25s; white-space: pre; }
+    .sql-lines div.cur { background: color-mix(in srgb, var(--accent) 14%, transparent); border-left-color: var(--accent); }
+    .sql-lines div.done { color: var(--text-2); }
+    .sql-lines div.fail { background: color-mix(in srgb, var(--red) 16%, transparent); border-left-color: var(--red); }
+    .sql-lines div.skip { color: var(--text-3); text-decoration: line-through; }
+    .sql-lines div.rb { background: color-mix(in srgb, var(--orange) 18%, transparent); border-left-color: var(--orange); }
+    .sql-lines .cm { color: var(--text-3); }
+    .acct { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: var(--card-2); margin-bottom: 10px; }
+    .acct .av { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-size: 20px; background: var(--card); box-shadow: var(--shadow-card); }
+    .acct .bal { margin-left: auto; font: 700 22px var(--mono); transition: color 0.3s; }
+    .acct .bal.up { color: var(--green); }
+    .acct .bal.down { color: var(--red); }
+    .total { text-align: center; padding: 10px; border-radius: 12px; font-weight: 600; transition: background 0.3s, color 0.3s; background: var(--fill); }
+    .total.bad { background: color-mix(in srgb, var(--red) 15%, transparent); color: var(--red); animation: shake 0.45s; }
+    .total.good { background: color-mix(in srgb, var(--green) 15%, transparent); color: var(--green); }
+
+    .flip-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+    .flip { perspective: 900px; height: 190px; cursor: pointer; border: 0; background: none; padding: 0; font: inherit; color: inherit; }
+    .flip-inner { position: relative; width: 100%; height: 100%; transition: transform 0.6s var(--spring); transform-style: preserve-3d; }
+    .flip.on .flip-inner { transform: rotateY(180deg); }
+    .flip .face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; justify-content: center; text-align: left; }
+    .flip .front { color: #fff; }
+    .flip .front .L { font-size: 44px; font-weight: 800; line-height: 1; }
+    .flip .front .w { font-weight: 700; font-size: 17px; margin-top: 8px; }
+    .flip .front .z { opacity: 0.85; font-size: 13px; }
+    .flip .back { background: var(--card); box-shadow: var(--shadow-card); transform: rotateY(180deg); font-size: 13.5px; }
+    .flip .back b { display: block; margin-bottom: 4px; }
+
+    .takeaways details { background: var(--card); border-radius: 12px; box-shadow: var(--shadow-card); margin-bottom: 8px; overflow: hidden; }
+    .takeaways summary { cursor: pointer; padding: 12px 16px; font-weight: 600; list-style: none; display: flex; gap: 12px; align-items: center; }
+    .takeaways summary::-webkit-details-marker { display: none; }
+    .takeaways summary .n { width: 24px; height: 24px; border-radius: 7px; background: var(--purple); color: #fff; display: grid; place-items: center; font-size: 12px; flex-shrink: 0; }
+    .takeaways summary::after { content: "›"; margin-left: auto; font-size: 20px; color: var(--text-3); transition: transform 0.3s var(--spring); }
+    .takeaways details[open] summary::after { transform: rotate(90deg); }
+    .takeaways details > div { padding: 0 16px 14px 52px; color: var(--text-2); font-size: 14px; animation: pop 0.3s var(--ease); }
+
+    .score { font: 700 28px var(--mono); }
+  </style>
+</head>
+<body data-week="week-01">
+<div class="week-layout">
+  <aside class="sidebar">
+    <h6>第 1 週 · 目錄</h6>
+    <nav aria-label="本週章節">
+      <a href="#ch1"><span class="dot" style="background:var(--blue)">1</span>單一伺服器架構</a>
+      <a class="sub" href="#s-flow">一次請求的流程</a>
+      <a class="sub" href="#s-dns">DNS 與 Web Server</a>
+      <a class="sub" href="#s-http">HTTP 方法與狀態碼</a>
+      <a class="sub" href="#s-metrics">資源與指標</a>
+      <a class="sub" href="#s-scale">擴展與演進</a>
+      <a href="#ch2"><span class="dot" style="background:var(--green)">2</span>SQL 與 NoSQL</a>
+      <a class="sub" href="#s-model">資料模型</a>
+      <a class="sub" href="#s-when">何時考慮 NoSQL</a>
+      <a class="sub" href="#s-part">分區與複製</a>
+      <a class="sub" href="#s-thru">寫入吞吐量</a>
+      <a class="sub" href="#s-poly">混用多種資料庫</a>
+      <a href="#ch3"><span class="dot" style="background:var(--orange)">3</span>Transaction 與轉帳</a>
+      <a class="sub" href="#s-tx">轉帳模擬器</a>
+      <a class="sub" href="#s-acid">ACID</a>
+      <a href="#ch4"><span class="dot" style="background:var(--purple)">4</span>關鍵結論與自我測驗</a>
+    </nav>
+    <div class="progress-box">
+      <span data-progress-text>已讀 0 / 4 章</span>
+      <div class="progress-bar"><i></i></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="hero reveal">
+      <div class="eyebrow">第 1 週</div>
+      <h1>System Design Basics</h1>
+      <p>從一台伺服器出發：請求怎麼抵達、資料該放哪種資料庫、轉帳為什麼不能只做一半。每一段都可以動手按按看。</p>
+      <div class="tag-row"><span class="tag">DNS</span><span class="tag">HTTP</span><span class="tag">Latency／Throughput</span><span class="tag">Scale up／out</span><span class="tag">SQL vs NoSQL</span><span class="tag">Partitioning</span><span class="tag">Replication</span><span class="tag">ACID</span></div>
+    </header>
+
+    <!-- ================= 第 1 章 ================= -->
+    <section class="chapter" id="ch1">
+      <h2><span class="num" style="background:var(--blue)">1</span>單一伺服器架構的基礎</h2>
+      <p class="lead">單一伺服器是理解系統設計的起點。先掌握請求如何從用戶端到達伺服器、伺服器如何處理，以及單機在流量或故障增加時會遇到什麼限制。</p>
+
+      <div class="section reveal">
+        <h3>核心元件</h3>
+        <div class="card">
+          <div class="card-head"><h4>點一個元件看它的職責</h4><span class="hint">共 6 個</span></div>
+          <div class="comp-grid" id="comp-grid"></div>
+          <div class="detail" id="comp-detail">👆 選一個元件。</div>
+        </div>
+      </div>
+
+      <div class="section reveal" id="s-flow">
+        <h3>一次請求的流程</h3>
+        <p>以 <code>https://api.mysite.com/products</code> 為例。按「播放」看封包怎麼走，或打開下方開關模擬快取與故障。</p>
+        <div class="card">
+          <div class="controls">
+            <div class="btn-row">
+              <button class="btn primary" id="flow-play">▶︎ 播放</button>
+              <button class="btn" id="flow-next">下一步</button>
+              <button class="btn ghost" id="flow-reset">重置</button>
+            </div>
+            <div class="segmented" id="flow-view">
+              <button type="button" data-value="tech" aria-selected="true">技術名詞</button>
+              <button type="button" data-value="phone">通訊錄比喻</button>
+            </div>
+          </div>
+          <div class="stage" id="flow-stage">
+            <svg class="wires" viewBox="0 0 100 50" preserveAspectRatio="none">
+              <line id="w-cd" x1="16" y1="32" x2="50" y2="13"></line>
+              <line id="w-cs" x1="16" y1="32" x2="84" y2="32"></line>
+            </svg>
+            <div class="node" id="n-client" style="left:16%;top:64%"><div class="ico">💻</div><div class="name" data-tech="用戶端" data-phone="你">用戶端</div><div class="sub" data-tech="瀏覽器／App" data-phone="想打電話">瀏覽器／App</div></div>
+            <div class="node" id="n-dns" style="left:50%;top:26%"><div class="ico">📖</div><div class="name" data-tech="DNS Resolver" data-phone="通訊錄">DNS Resolver</div><div class="sub" data-tech="網域 → IP" data-phone="姓名 → 號碼">網域 → IP</div></div>
+            <div class="node" id="n-server" style="left:84%;top:64%"><div class="ico">🖥️</div><div class="name" data-tech="Web Server" data-phone="接電話的人">Web Server</div><div class="sub" data-tech="15.125.23.214" data-phone="0912-xxx-xxx">15.125.23.214</div></div>
+            <div class="packet" id="flow-packet"></div>
+            <div class="cache-chip" id="flow-cache">DNS 快取：空</div>
+          </div>
+          <div class="controls" style="margin:14px 0 0">
+            <div class="btn-row" style="gap:18px">
+              <label class="switch"><input type="checkbox" id="opt-cache"> 已有 DNS 快取</label>
+              <label class="switch red"><input type="checkbox" id="opt-dnsdown"> DNS 故障</label>
+              <label class="switch red"><input type="checkbox" id="opt-srvdown"> 伺服器故障</label>
+            </div>
+          </div>
+          <div class="log" id="flow-log" aria-live="polite"></div>
+        </div>
+        <div class="callout key"><span class="ic">💡</span><div><p><b>DNS 不會轉送 HTTP 請求。</b>DNS 查詢完成後，用戶端直接連到伺服器。DNS 結果可以快取，所以並非每次請求都需要重新查詢。試試看：打開「已有 DNS 快取」再加上「DNS 故障」，請求依然成功。</p></div></div>
+        <div class="mermaid-box">
+          <div class="mermaid">
+sequenceDiagram
+    participant C as 用戶端
+    participant D as DNS Resolver
+    participant S as Web Server
+    C->>D: 查詢 api.mysite.com 的 IP
+    D-->>C: 15.125.23.214
+    C->>S: 建立 HTTPS 連線並送出 GET /products
+    Note right of S: 處理請求
+    S-->>C: 200 OK + 回應資料
+          </div>
+          <div class="caption">筆記中的循序圖（Mermaid）</div>
+        </div>
+      </div>
+
+      <div class="section reveal" id="s-dns">
+        <h3>DNS 與 Web Server 為何分開</h3>
+        <p>DNS 幫用戶端找到伺服器；Web Server 實際處理請求。兩者分開，換伺服器時網域不用變，也避免共用同一台機器形成共同故障點。下面模擬「網站搬家」：注意快取還沒過期時會發生什麼事。</p>
+        <div class="card">
+          <div class="card-head"><h4>網站搬家模擬</h4><span class="hint">TTL 縮短為 8 秒方便觀察</span></div>
+          <div class="table-wrap">
+            <table class="dns-table">
+              <thead><tr><th>網域名稱</th><th>記錄類型</th><th>值</th></tr></thead>
+              <tbody><tr id="dns-row"><td>api.mysite.com</td><td>A</td><td id="dns-val">15.125.23.214</td></tr></tbody>
+            </table>
+          </div>
+          <div class="grid-3" style="margin:12px 0">
+            <div class="stat"><div class="k">用戶端快取</div><div class="v" id="mv-cache" style="font-size:14px">（空）</div><div class="ttl" id="mv-ttl"></div></div>
+            <div class="stat"><div class="k">舊伺服器 15.125.23.214</div><div class="v" id="mv-old" style="font-size:14px">🟢 運作中</div></div>
+            <div class="stat"><div class="k">新伺服器 203.0.113.50</div><div class="v" id="mv-new" style="font-size:14px">⚪️ 尚未上線</div></div>
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="mv-req">💻 用戶端送出請求</button>
+            <button class="btn" id="mv-move">🚚 把網站搬到新 IP</button>
+            <button class="btn ghost" id="mv-reset">重置</button>
+          </div>
+          <div class="log" id="mv-log"></div>
+        </div>
+        <div class="callout"><span class="ic">📒</span><div><p><b>通訊錄比喻：</b>網域名稱像姓名、IP 像電話號碼、DNS 像通訊錄、Web Server 像接電話的人。查到號碼後，通訊錄不會參與通話。DNS 常由 Cloudflare、AWS Route 53 代管，網站程式則跑在 AWS EC2、DigitalOcean 等伺服器上。</p></div></div>
+      </div>
+
+      <div class="section reveal">
+        <h3>一台機器可以包含多個軟體元件</h3>
+        <p>「單一伺服器」說的是機器數量。同一台機器裡可以同時跑好幾種邏輯職責。點每一層看看它在做什麼。</p>
+        <div class="card">
+          <div class="server-stack" id="stack"></div>
+          <div class="detail" id="stack-detail">👆 點選伺服器裡的一層。</div>
+        </div>
+      </div>
+
+      <div class="section reveal" id="s-http">
+        <h3>瀏覽器、手機 App 與 HTTP</h3>
+        <div class="card">
+          <div class="controls">
+            <div class="segmented" id="http-method">
+              <button type="button" data-value="GET" aria-selected="true">GET</button>
+              <button type="button" data-value="POST">POST</button>
+              <button type="button" data-value="PUT">PUT</button>
+              <button type="button" data-value="PATCH">PATCH</button>
+              <button type="button" data-value="DELETE">DELETE</button>
+            </div>
+            <div class="segmented" id="http-client">
+              <button type="button" data-value="browser" aria-selected="true">🌐 瀏覽器</button>
+              <button type="button" data-value="app">📱 手機 App</button>
+            </div>
+          </div>
+          <p id="http-desc" style="font-size:14px;color:var(--text-2)"></p>
+          <div class="http-pane">
+            <div><h5>請求 Request</h5><pre><code id="http-req"></code></pre></div>
+            <div><h5>回應 Response</h5><pre><code id="http-res"></code></pre></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h4>狀態碼小測驗</h4><button class="btn" id="code-quiz">🎲 出一題</button></div>
+          <p id="code-q" style="font-weight:500;min-height:1.6em">點任一個狀態碼看意思，或按「出一題」來猜。</p>
+          <div class="codes" id="codes"></div>
+          <p id="code-a" style="margin-top:10px;font-size:14px;color:var(--text-2);min-height:1.6em"></p>
+        </div>
+      </div>
+
+      <div class="section reveal" id="s-metrics">
+        <h3>伺服器資源與系統指標</h3>
+        <div class="table-wrap"><table>
+          <thead><tr><th>資源／指標</th><th>意義</th></tr></thead>
+          <tbody>
+            <tr><td>CPU</td><td>執行程式邏輯、計算與加密等工作的處理能力。</td></tr>
+            <tr><td>RAM</td><td>放置執行中的程式、暫存資料、快取與處理中的請求。</td></tr>
+            <tr><td>Disk</td><td>持久保存資料庫記錄、檔案與日誌；磁碟 I/O 速度也重要。</td></tr>
+            <tr><td>Network</td><td>傳輸用戶端與伺服器之間的請求和回應。</td></tr>
+            <tr><td>Latency</td><td>完成一次請求所花的時間，例如 100 ms。</td></tr>
+            <tr><td>Throughput</td><td>單位時間完成的工作量，例如每秒 1,000 個請求。</td></tr>
+            <tr><td>RPS／QPS</td><td>每秒請求數／查詢數。</td></tr>
+            <tr><td>Concurrency</td><td>同時正在處理的請求數。</td></tr>
+            <tr><td>Availability</td><td>服務可使用時間的比例，例如 99.9%。</td></tr>
+            <tr><td>Bandwidth</td><td>單位時間可傳輸的資料量，例如 100 Mbps。</td></tr>
+            <tr><td>Error rate</td><td>失敗請求的比例，例如 0.1%。</td></tr>
+          </tbody>
+        </table></div>
+        <div class="card">
+          <div class="card-head"><h4>Little's Law 計算機</h4><button class="btn ghost" id="ll-preset">套用筆記的例子</button></div>
+          <div class="grid-2">
+            <div style="display:grid;gap:16px">
+              <div class="slider-field"><label>Throughput（RPS）<output id="ll-t-o"></output></label><input type="range" id="ll-t" min="10" max="1000" step="10" value="100"></div>
+              <div class="slider-field"><label>平均延遲（ms）<output id="ll-l-o"></output></label><input type="range" id="ll-l" min="10" max="2000" step="10" value="200"></div>
+              <div class="formula" id="ll-formula"></div>
+            </div>
+            <div>
+              <div style="font-size:12px;color:var(--text-2)">平均同時處理中的請求（Concurrency）</div>
+              <div class="big-num" id="ll-c">20</div>
+              <div class="dots" id="ll-dots" aria-hidden="true"></div>
+            </div>
+          </div>
+          <p style="font-size:13px;color:var(--text-2);margin:12px 0 0">在穩定條件下 <code>Concurrency = Throughput × Average latency</code>。延遲變長時，同樣的流量會讓更多請求同時卡在伺服器裡，佔用更多 RAM 與連線。當 CPU、RAM、磁碟或網路成為整體效能的限制，該資源就是瓶頸。</p>
+        </div>
+      </div>
+
+      <div class="section reveal" id="s-scale">
+        <h3>單機的優缺點與擴展</h3>
+        <div class="grid-2">
+          <div class="card inset" style="margin:0"><b>✅ 單機優點</b><p style="font-size:14px;color:var(--text-2);margin:6px 0 0">架構簡單、初期成本低、部署與除錯容易、沒有伺服器間網路開銷，適合早期服務。</p></div>
+          <div class="card inset" style="margin:0"><b>⚠️ 單機缺點</b><p style="font-size:14px;color:var(--text-2);margin:6px 0 0">單點故障、資源有限、擴展受限、不同元件會爭用資源，維護也可能造成停機。</p></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h4>擴展模擬器</h4><span class="hint">數字為示意，非實際硬體規格</span></div>
+          <div class="slider-field" style="margin-bottom:14px"><label>流量（RPS）<output id="sc-t-o"></output></label><input type="range" id="sc-t" min="200" max="8000" step="100" value="800"></div>
+          <div class="btn-row" style="margin-bottom:12px">
+            <button class="btn" id="sc-up">⬆️ 垂直擴展（升級機器）</button>
+            <button class="btn" id="sc-out">➕ 水平擴展（加一台）</button>
+            <button class="btn danger" id="sc-kill">💥 隨機讓一台故障</button>
+            <button class="btn ghost" id="sc-reset">重置</button>
+          </div>
+          <div class="farm" id="sc-farm"></div>
+          <div class="stat-row" id="sc-stats"></div>
+          <div class="log" id="sc-log"></div>
+        </div>
+        <div class="grid-2">
+          <div class="callout" style="margin:0"><span class="ic">⬆️</span><div><p><b>垂直擴展（Scale up）</b>：升級同一台機器的 CPU、RAM。容易實作，但有硬體上限，也不會消除單點故障。</p></div></div>
+          <div class="callout ok" style="margin:0"><span class="ic">➕</span><div><p><b>水平擴展（Scale out）</b>：增加伺服器分攤工作，擴展能力較大，妥善設計也能提高可用性，但架構更複雜。</p></div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h4>系統怎麼一步步長大</h4><div class="btn-row"><button class="btn primary" id="evo-next">遇到下一個問題 →</button><button class="btn ghost" id="evo-reset">重來</button></div></div>
+          <div class="evo" id="evo"></div>
+        </div>
+        <div class="callout key"><span class="ic">🧭</span><div><p><b>分析架構圖時先問五件事：</b>請求如何流動？每個元件負責什麼？資料存在哪裡？流量大增會怎樣？元件故障會怎樣？</p></div></div>
+      </div>
+      <label class="done-check"><input type="checkbox" name="ch1"> 我讀完第 1 章了</label>
+    </section>
+
+    <!-- ================= 第 2 章 ================= -->
+    <section class="chapter" id="ch2">
+      <h2><span class="num" style="background:var(--green)">2</span>關聯式資料庫與 NoSQL 的選擇</h2>
+      <p class="lead">對多數應用，關聯式資料庫是合理的預設選擇：成熟工具、交易、資料完整性、彈性查詢與可靠性都經過廣泛驗證。只有在需求明確時，才考慮額外引入非關聯式資料庫。</p>
+
+      <div class="section reveal" id="s-model">
+        <h3>資料模型差異</h3>
+        <div class="card">
+          <div class="controls">
+            <div class="segmented" id="model-seg">
+              <button type="button" data-value="sql" aria-selected="true">🗂 關聯式表格</button>
+              <button type="button" data-value="doc">📄 文件（JSON）</button>
+              <button type="button" data-value="kv">🔑 Key-Value</button>
+            </div>
+          </div>
+          <div id="model-view" class="model-view"></div>
+        </div>
+        <div class="callout"><span class="ic">📝</span><div><p>JSON 文件通常稱為<b>半結構化資料</b>，不是完全非結構化；影像、音訊與原始文字才比較接近非結構化。RDBMS 也可以用 JSON 欄位支援較彈性的結構。</p></div></div>
+      </div>
+
+      <div class="section reveal" id="s-when">
+        <h3>何時考慮 NoSQL：你會怎麼選？</h3>
+        <p>每個情境選一個答案，看看解析。</p>
+        <div class="q-list" id="db-quiz"></div>
+        <div class="callout warn"><span class="ic">⚠️</span><div><p><b>NoSQL 不會自動比 SQL 快。</b>關聯式資料庫靠索引、快取與查詢最佳化也能有低延遲，也能用分區、分片或分散式 SQL 處理大型資料。應依工作負載、資料模型、讀寫模式、交易與一致性需求選擇。筆記中 10 ms 對 1 ms 只是示意數字，不是基準測試。</p></div></div>
+      </div>
+
+      <div class="section reveal">
+        <h3>常見 NoSQL 類型</h3>
+        <div class="card">
+          <div class="controls"><div class="segmented" id="nosql-seg">
+            <button type="button" data-value="kv" aria-selected="true">Key-value</button>
+            <button type="button" data-value="doc">Document</button>
+            <button type="button" data-value="wide">Wide-column</button>
+            <button type="button" data-value="graph">Graph</button>
+            <button type="button" data-value="cloud">雲端 KV／Doc</button>
+          </div></div>
+          <div id="nosql-view" class="model-view" style="min-height:150px"></div>
+        </div>
+      </div>
+
+      <div class="section reveal" id="s-part">
+        <h3>Partitioning 與 Replication</h3>
+        <p><b>Partitioning（分區）</b>把不同資料分到不同機器以分散負載；<b>Replication（複製）</b>把同一份資料存到多個節點以提高可用性。切換模式後，點節點右上角讓它故障，看哪些資料還讀得到。</p>
+        <div class="card">
+          <div class="controls">
+            <div class="segmented" id="pr-seg">
+              <button type="button" data-value="part" aria-selected="true">只做分區</button>
+              <button type="button" data-value="rep">只做複製</button>
+              <button type="button" data-value="both">分區＋複製</button>
+            </div>
+            <button class="btn ghost" id="pr-reset">全部修復</button>
+          </div>
+          <div class="nodes3" id="pr-nodes"></div>
+          <div style="margin-top:12px;font-size:13px;color:var(--text-2)" id="pr-sum"></div>
+          <div class="reads" id="pr-reads"></div>
+        </div>
+      </div>
+
+      <div class="section reveal" id="s-thru">
+        <h3>為何大量事件適合分散式 NoSQL</h3>
+        <p>社群活動、IoT 感測、應用日誌、訊息、Clickstream 的共通點：持續大量寫入、資料量巨大、記錄彼此獨立或近似 append-only、存取模式可預測，而且能用使用者 ID、感測器 ID、時間區間等分區。</p>
+        <div class="card">
+          <div class="card-head"><h4>每天會有多少寫入？</h4></div>
+          <div class="grid-2">
+            <div class="slider-field"><label>使用者數<output id="ev-u-o"></output></label><input type="range" id="ev-u" min="1" max="100" step="1" value="10"></div>
+            <div class="slider-field"><label>每人每天事件數<output id="ev-e-o"></output></label><input type="range" id="ev-e" min="1" max="500" step="1" value="100"></div>
+          </div>
+          <div class="stat-row">
+            <div class="stat"><div class="k">每天事件</div><div class="v" id="ev-day"></div></div>
+            <div class="stat"><div class="k">平均每秒寫入</div><div class="v" id="ev-sec"></div></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h4>加節點能扛多少寫入？</h4><span class="hint">每節點 10,000 次／秒，理想化示意</span></div>
+          <div class="grid-2">
+            <div class="slider-field"><label>節點數<output id="tp-n-o"></output></label><input type="range" id="tp-n" min="1" max="6" step="1" value="1"></div>
+            <div class="slider-field"><label>需求寫入量（次／秒）<output id="tp-d-o"></output></label><input type="range" id="tp-d" min="5000" max="60000" step="1000" value="30000"></div>
+          </div>
+          <label class="switch" style="margin:14px 0"><input type="checkbox" id="tp-real"> 考慮複製、協調成本與流量不均（真實世界）</label>
+          <div class="bars" id="tp-bars"></div>
+          <p id="tp-msg" style="font-size:13.5px;margin:12px 0 0"></p>
+        </div>
+        <div class="callout key"><span class="ic">📈</span><div><p>水平擴展的核心優勢常是<b>整個系統的寫入吞吐量</b>，不一定是單筆寫入延遲更低。Latency 是完成一筆要多久；Throughput 是每秒能完成幾筆。</p></div></div>
+      </div>
+
+      <div class="section reveal">
+        <h3>RDBMS 與 NoSQL 特性比較</h3>
+        <div class="table-wrap"><table>
+          <thead><tr><th>特性</th><th>RDBMS</th><th>NoSQL</th></tr></thead>
+          <tbody>
+            <tr><td>單筆寫入速度</td><td>可以很快</td><td>可以很快</td></tr>
+            <tr><td>複雜交易</td><td>通常很適合</td><td>視資料庫而定；部分產品也支援多筆資料交易</td></tr>
+            <tr><td>參照完整性</td><td>常有主鍵、外鍵、唯一與檢查約束等內建機制</td><td>常需由應用程式管理跨資料關係</td></tr>
+            <tr><td>獨立寫入</td><td>支援</td><td>許多產品針對獨立寫入最佳化</td></tr>
+            <tr><td>水平擴展</td><td>可以做到，但跨機器 JOIN／交易可能較複雜</td><td>許多分散式產品將分區與水平擴展納入設計</td></tr>
+            <tr><td>資料一致性</td><td>通常有成熟的強一致性保證</td><td>取決於資料庫與設定；可能提供不同一致性層級</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+
+      <div class="section reveal" id="s-poly">
+        <h3>一個系統可以同時用兩種資料庫</h3>
+        <p><b>Polyglot persistence</b>：依資料需求使用不同資料庫。點左邊的資料，看它在電商系統裡會放哪裡。</p>
+        <div class="card poly">
+          <div><div style="font-size:12px;color:var(--text-2);margin-bottom:8px">資料</div><div class="chips" id="poly-chips"></div><p id="poly-why" style="font-size:13.5px;color:var(--text-2);margin-top:14px;min-height:3em"></p></div>
+          <div id="poly-dbs"></div>
+        </div>
+        <div class="callout ok"><span class="ic">🌱</span><div><p>起步時不必先用三種資料庫；等需求確實出現再增加複雜度。選資料庫前先問：資料長什麼樣？如何關聯？程式怎麼讀寫？資料量多大？要多快？需要哪些交易與一致性保證？</p></div></div>
+      </div>
+      <label class="done-check"><input type="checkbox" name="ch2"> 我讀完第 2 章了</label>
+    </section>
+
+    <!-- ================= 第 3 章 ================= -->
+    <section class="chapter" id="ch3">
+      <h2><span class="num" style="background:var(--orange)">3</span>Transaction 與銀行轉帳</h2>
+      <p class="lead">Transaction 把多個資料庫操作當成一個不可分割的工作單位：全部成功，或全部失敗。銀行轉帳、建立訂單並扣庫存、保留座位並建立訂票資料，都不能只完成一半。</p>
+
+      <div class="section reveal" id="s-tx">
+        <h3>轉帳模擬器：John 轉 100 元給 Amy</h3>
+        <div class="card">
+          <div class="controls">
+            <div class="btn-row" style="gap:18px">
+              <label class="switch"><input type="checkbox" id="tx-on" checked> 使用交易（BEGIN／COMMIT）</label>
+              <label class="switch red"><input type="checkbox" id="tx-fail"> 入帳前系統當機</label>
+            </div>
+            <div class="btn-row">
+              <button class="btn primary" id="tx-run">▶︎ 執行</button>
+              <button class="btn" id="tx-step">逐行</button>
+              <button class="btn ghost" id="tx-reset">重置</button>
+            </div>
+          </div>
+          <div class="tx">
+            <div class="sql-lines" id="tx-sql"></div>
+            <div>
+              <div class="acct"><div class="av">👨</div><div><b>John</b><div style="font-size:12px;color:var(--text-2)">account_id = 1</div></div><div class="bal" id="bal-1">1000</div></div>
+              <div class="acct"><div class="av">👩</div><div><b>Amy</b><div style="font-size:12px;color:var(--text-2)">account_id = 2</div></div><div class="bal" id="bal-2">500</div></div>
+              <div class="total" id="tx-total">兩人總額：1500</div>
+            </div>
+          </div>
+          <div class="log" id="tx-log"></div>
+        </div>
+        <p style="font-size:14px;color:var(--text-2)"><code>END</code> 在部分資料庫（例如 PostgreSQL）可作為 <code>COMMIT</code> 的同義指令，但教學上用 <code>COMMIT</code> 較清楚。<code>BEGIN</code>／<code>COMMIT</code>／<code>ROLLBACK</code> 是一般的交易控制語法，不是只有銀行資料才會用。</p>
+      </div>
+
+      <div class="section reveal" id="s-acid">
+        <h3>ACID：點卡片翻面</h3>
+        <div class="flip-grid" id="acid"></div>
+        <p style="font-size:14px;color:var(--text-2);margin-top:14px">RDBMS（MySQL、PostgreSQL、Oracle）把交易視為核心功能；NoSQL 並非完全不支援，MongoDB、DynamoDB 也支援某些多筆資料交易，但 API、範圍、限制與效能取捨各有差異。</p>
+      </div>
+
+      <div class="section reveal">
+        <h3>這個操作需要交易嗎？</h3>
+        <div class="q-list" id="tx-quiz"></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>銀行轉帳</th><th>IoT 溫度讀數</th></tr></thead>
+          <tbody>
+            <tr><td>扣款與入帳互相依賴</td><td>每筆讀數通常可獨立新增</td></tr>
+            <tr><td>通常需要交易保證</td><td>通常不需要跨資料交易</td></tr>
+            <tr><td>交易正確性優先</td><td>大量寫入吞吐量可能優先</td></tr>
+            <tr><td>常見選擇是 RDBMS</td><td>可考慮分散式 NoSQL 或時間序列資料庫</td></tr>
+          </tbody>
+        </table></div>
+        <div class="callout"><span class="ic">⚖️</span><div><p>資料量大本身並不足以決定使用 NoSQL。應同時看資料結構、存取模式、一致性／交易保證及擴展方式。</p></div></div>
+      </div>
+      <label class="done-check"><input type="checkbox" name="ch3"> 我讀完第 3 章了</label>
+    </section>
+
+    <!-- ================= 第 4 章 ================= -->
+    <section class="chapter" id="ch4">
+      <h2><span class="num" style="background:var(--purple)">4</span>關鍵結論與自我測驗</h2>
+      <div class="section reveal takeaways" id="takeaways"></div>
+      <div class="section reveal">
+        <h3>自我測驗</h3>
+        <div class="card">
+          <div class="card-head"><h4>答對幾題？</h4><div class="btn-row"><span class="score" id="quiz-score">0 / 6</span><button class="btn ghost" id="quiz-reset">重新作答</button></div></div>
+          <div class="q-list" id="final-quiz"></div>
+        </div>
+      </div>
+      <label class="done-check"><input type="checkbox" name="ch4"> 我讀完第 4 章了</label>
+      <p style="font-size:12px;color:var(--text-3);margin-top:40px">內容整理自 <a href="https://github.com/milanochuang/system-design-learning">讀書會第 1 週筆記</a>。</p>
+    </section>
+  </main>
+</div>
+
+<script src="../assets/app.js"></script>
+<script>
+(() => {
+  "use strict";
+  const { $, $$, el, sleep, segmented, toast } = SD;
+  const fmt = (n) => Math.round(n).toLocaleString("en-US");
+
+  function logTo(box, text, kind = "") {
+    const n = box.children.length + 1;
+    box.append(el("div", { class: kind }, el("b", {}, String(n)), el("span", {}, text)));
+    box.scrollTop = box.scrollHeight;
+  }
+
+  /* ===================== 1. 核心元件 ===================== */
+  const COMPONENTS = [
+    ["💻", "用戶端", "Client", "發出請求並呈現結果；瀏覽器與手機 App 都是用戶端。"],
+    ["🏷️", "網域名稱", "Domain name", "人類容易記憶的位址，例如 api.mysite.com。"],
+    ["📖", "DNS", "Domain Name System", "將網域名稱解析成 IP 位址。它只負責「找到」伺服器，不轉送 HTTP 請求。"],
+    ["📍", "IP 位址", "IP address", "指出網路上的連線目的地，例如 15.125.23.214。"],
+    ["🖥️", "Web Server", "Nginx／Apache…", "接收 HTTP 請求、處理或轉送請求，再回傳回應。"],
+    ["🔒", "HTTP／HTTPS", "Protocol", "定義用戶端與伺服器如何通訊；HTTPS 會加密連線。"],
+  ];
+  const compGrid = $("#comp-grid"), compDetail = $("#comp-detail");
+  COMPONENTS.forEach(([ico, t, en, d], i) => {
+    const b = el("button", { class: "comp", type: "button" }, el("div", { class: "ico" }, ico), el("div", { class: "t" }, t), el("div", { class: "en" }, en));
+    b.addEventListener("click", () => {
+      $$(".comp", compGrid).forEach((x) => x.classList.toggle("sel", x === b));
+      compDetail.replaceChildren(el("b", {}, `${ico} ${t}`), el("div", {}, d));
+      compDetail.style.animation = "none"; compDetail.offsetHeight; compDetail.style.animation = "";
+    });
+    compGrid.append(b);
+  });
+
+  /* ===================== 1. 請求流程動畫 ===================== */
+  const stage = $("#flow-stage"), packet = $("#flow-packet"), flowLog = $("#flow-log"), cacheChip = $("#flow-cache");
+  const N = { client: $("#n-client"), dns: $("#n-dns"), server: $("#n-server") };
+  const POS = { client: [16, 64], dns: [50, 26], server: [84, 64] };
+  let view = "tech";
+  const T = (tech, phone) => (view === "phone" ? phone : tech);
+
+  segmented($("#flow-view"), (v) => {
+    view = v;
+    $$("[data-tech]", stage).forEach((n) => (n.textContent = n.dataset[v]));
+  });
+
+  async function fly(from, to, label, color = "") {
+    packet.className = "packet " + color;
+    packet.textContent = label;
+    packet.style.transition = "none";
+    packet.style.left = POS[from][0] + "%"; packet.style.top = POS[from][1] + "%";
+    packet.offsetHeight;
+    packet.classList.add("show");
+    packet.style.transition = "left 0.9s cubic-bezier(.45,.05,.35,1), top 0.9s cubic-bezier(.45,.05,.35,1), opacity .2s";
+    await sleep(30);
+    packet.style.left = POS[to][0] + "%"; packet.style.top = POS[to][1] + "%";
+    await sleep(950);
+    packet.classList.remove("show");
+  }
+  function glow(name, on = true) { N[name].classList.toggle("glow", on); }
+  function wire(id, on) { $("#" + id).classList.toggle("on", on); }
+
+  let flowSteps = [], flowIdx = 0, flowBusy = false, dnsCached = false;
+
+  function buildFlow() {
+    const useCache = $("#opt-cache").checked, dnsDown = $("#opt-dnsdown").checked, srvDown = $("#opt-srvdown").checked;
+    N.dns.classList.toggle("down", dnsDown);
+    N.server.classList.toggle("down", srvDown);
+    dnsCached = useCache;
+    cacheChip.textContent = useCache ? "DNS 快取：api.mysite.com → 15.125.23.214" : "DNS 快取：空";
+    cacheChip.classList.toggle("hit", useCache);
+    const s = [];
+    s.push(async () => { glow("client"); logTo(flowLog, T("用戶端要連 api.mysite.com，但需要先知道它的 IP。", "你想打給「api.mysite.com」，但不知道電話號碼。")); });
+    if (useCache) {
+      s.push(async () => { cacheChip.classList.add("hit"); logTo(flowLog, T("快取命中！直接使用 15.125.23.214，不必查 DNS。", "你早就記下號碼了，不用翻通訊錄。"), "good"); });
+    } else {
+      s.push(async () => { wire("w-cd", true); await fly("client", "dns", T("查詢 api.mysite.com", "查號碼")); glow("dns"); logTo(flowLog, T("向 DNS Resolver 查詢 api.mysite.com 的 A 記錄。", "翻開通訊錄找這個名字。")); });
+      if (dnsDown) {
+        s.push(async () => { glow("dns", false); N.dns.classList.add("err"); await fly("dns", "client", "✕ 無回應", "red"); N.client.classList.add("err"); logTo(flowLog, T("DNS 故障，又沒有快取：用戶端找不到伺服器。伺服器其實好好的，但沒人知道怎麼連過去。", "通訊錄不見了，你又沒記號碼：根本打不出去。"), "bad"); return "stop"; });
+      } else {
+        s.push(async () => { glow("dns", false); await fly("dns", "client", "15.125.23.214", "green"); dnsCached = true; cacheChip.textContent = "DNS 快取：api.mysite.com → 15.125.23.214"; cacheChip.classList.add("hit"); logTo(flowLog, T("DNS 回傳 15.125.23.214，用戶端把結果存進快取。DNS 的工作到此結束。", "查到號碼，順手記下來。通訊錄的任務結束了。")); wire("w-cd", false); });
+      }
+    }
+    s.push(async () => { wire("w-cs", true); await fly("client", "server", T("🔒 建立 HTTPS 連線", "📞 撥號")); if (srvDown) { N.server.classList.add("err"); await fly("server", "client", "✕ 連線逾時", "red"); N.client.classList.add("err"); logTo(flowLog, T("用戶端知道 IP，但伺服器故障，拿不到成功回應。DNS 正常不代表網站正常。", "號碼是對的，但對方沒接。"), "bad"); return "stop"; } logTo(flowLog, T("直接連到 Web Server（DNS 不參與這段），完成 TLS 加密握手。", "直接打給對方，通訊錄不參與通話。")); });
+    s.push(async () => { await fly("client", "server", "GET /products"); glow("server"); logTo(flowLog, T("送出 GET /products。", "說出你的需求：我要商品清單。")); });
+    s.push(async () => { N.server.querySelector(".ico").textContent = "⚙️"; logTo(flowLog, T("伺服器執行業務邏輯，必要時讀取資料庫。", "對方去查資料。")); await sleep(700); N.server.querySelector(".ico").textContent = "🖥️"; });
+    s.push(async () => { glow("server", false); await fly("server", "client", "200 OK + JSON", "green"); glow("client", false); N.client.classList.add("ok"); wire("w-cs", false); logTo(flowLog, T("回傳 200 OK 與資料（瀏覽器可能拿 HTML，App 通常拿 JSON）。完成！", "對方回答了你。通話完成！"), "good"); });
+    return s;
+  }
+  function resetFlow() {
+    flowLog.replaceChildren();
+    Object.values(N).forEach((n) => n.classList.remove("glow", "err", "ok"));
+    wire("w-cd", false); wire("w-cs", false);
+    packet.classList.remove("show");
+    flowSteps = buildFlow(); flowIdx = 0;
+    $("#flow-next").disabled = false; $("#flow-play").disabled = false;
+  }
+  async function flowNext() {
+    if (flowBusy || flowIdx >= flowSteps.length) return false;
+    flowBusy = true;
+    const r = await flowSteps[flowIdx++]();
+    flowBusy = false;
+    if (r === "stop") flowIdx = flowSteps.length;
+    if (flowIdx >= flowSteps.length) { $("#flow-next").disabled = true; $("#flow-play").disabled = true; }
+    return true;
+  }
+  $("#flow-next").addEventListener("click", () => { if (flowIdx === 0 && flowLog.children.length) resetFlow(); flowNext(); });
+  $("#flow-play").addEventListener("click", async () => {
+    if (flowBusy) return;
+    $("#flow-play").disabled = true;
+    while (await flowNext()) await sleep(250);
+  });
+  $("#flow-reset").addEventListener("click", () => { if (!flowBusy) resetFlow(); });
+  ["#opt-cache", "#opt-dnsdown", "#opt-srvdown"].forEach((id) => $(id).addEventListener("change", () => { if (!flowBusy) resetFlow(); }));
+  resetFlow();
+
+  /* ===================== 1. 網站搬家 ===================== */
+  const OLD_IP = "15.125.23.214", NEW_IP = "203.0.113.50", TTL = 8;
+  const mv = { dns: OLD_IP, moved: false, cache: null, expires: 0, timer: null };
+  const mvLog = $("#mv-log");
+  function mvRender() {
+    $("#dns-val").textContent = mv.dns;
+    $("#mv-old").textContent = mv.moved ? "🔴 已關機" : "🟢 運作中";
+    $("#mv-new").textContent = mv.moved ? "🟢 運作中" : "⚪️ 尚未上線";
+    const left = Math.max(0, Math.ceil((mv.expires - Date.now()) / 1000));
+    if (mv.cache && left > 0) { $("#mv-cache").textContent = mv.cache; $("#mv-ttl").textContent = `TTL 剩 ${left} 秒`; }
+    else { if (mv.cache) { mv.cache = null; logTo(mvLog, "快取過期了，下次請求會重新查 DNS。"); } $("#mv-cache").textContent = "（空）"; $("#mv-ttl").textContent = ""; }
+  }
+  mv.timer = setInterval(mvRender, 250);
+  $("#mv-req").addEventListener("click", () => {
+    let ip;
+    if (mv.cache) { ip = mv.cache; logTo(mvLog, `用快取的 IP ${ip}，不查 DNS。`); }
+    else { ip = mv.dns; mv.cache = ip; mv.expires = Date.now() + TTL * 1000; logTo(mvLog, `查 DNS：api.mysite.com → ${ip}，存入快取（TTL ${TTL} 秒）。`); }
+    const alive = (ip === OLD_IP && !mv.moved) || (ip === NEW_IP && mv.moved);
+    if (alive) logTo(mvLog, `連到 ${ip}：200 OK ✅`, "good");
+    else logTo(mvLog, `連到 ${ip}：連不上 ❌ 舊伺服器已關機，但快取還沒過期。等 TTL 到期再試。`, "bad");
+    mvRender();
+  });
+  $("#mv-move").addEventListener("click", () => {
+    if (mv.moved) { toast("已經搬過家了，按「重置」再試一次"); return; }
+    mv.moved = true; mv.dns = NEW_IP;
+    const row = $("#dns-row"); row.classList.remove("flash"); row.offsetHeight; row.classList.add("flash");
+    logTo(mvLog, `管理者更新 A 記錄：${OLD_IP} → ${NEW_IP}。使用者仍用同一個網域名稱。`);
+    mvRender();
+  });
+  $("#mv-reset").addEventListener("click", () => { Object.assign(mv, { dns: OLD_IP, moved: false, cache: null, expires: 0 }); mvLog.replaceChildren(); mvRender(); });
+  mvRender();
+
+  /* ===================== 1. 伺服器堆疊 ===================== */
+  const LAYERS = [
+    ["🌐", "Web Server", "Nginx／Apache", "接收 HTTP 請求、處理 HTTPS、提供靜態檔案，並把動態請求轉給應用程式。"],
+    ["🧠", "應用程式", "Node.js／Spring Boot／Django", "執行業務邏輯，例如「查商品」「建立訂單」，需要時讀寫資料庫。"],
+    ["🗄️", "資料庫", "MySQL／PostgreSQL", "持久保存使用者、商品、訂單等資料。"],
+    ["📁", "檔案與日誌", "uploads／logs", "使用者上傳的檔案與伺服器日誌也可以先放在同一台機器的磁碟上。"],
+  ];
+  const stack = $("#stack");
+  LAYERS.forEach(([ico, t, ex, d]) => {
+    const b = el("button", { class: "layer", type: "button" }, el("span", { class: "ico" }, ico), el("span", {}, el("b", {}, t), el("div", { style: { fontSize: "12px", color: "var(--text-2)" } }, ex)));
+    b.addEventListener("click", () => { $$(".layer", stack).forEach((x) => x.classList.toggle("sel", x === b)); $("#stack-detail").replaceChildren(el("b", {}, `${ico} ${t}`), el("div", {}, d), el("div", { style: { fontSize: "12.5px", color: "var(--text-3)", marginTop: "6px" } }, "這些是不同的邏輯職責，不代表一定要用不同機器。但它們會共用同一份 CPU／RAM／磁碟，流量大時會互相搶資源。")); });
+    stack.append(b);
+  });
+  stack.append(el("div", { class: "cap" }, "🖥️ 同一台實體／虛擬機器"));
+
+  /* ===================== 1. HTTP ===================== */
+  const HTTP = {
+    GET: { d: "讀取資料：取得商品", path: "/products", body: null, code: "200 OK" },
+    POST: { d: "提交資料：建立訂單", path: "/orders", body: '{ "productId": 42, "qty": 1 }', code: "201 Created" },
+    PUT: { d: "取代資源：整筆取代使用者個人資料", path: "/users/7", body: '{ "name": "Amy", "email": "amy@example.com", "city": "Taipei" }', code: "200 OK" },
+    PATCH: { d: "局部更新：只改使用者名稱", path: "/users/7", body: '{ "name": "Amy Lin" }', code: "200 OK" },
+    DELETE: { d: "刪除資源：移除商品", path: "/products/42", body: null, code: "204 No Content" },
+  };
+  let httpM = "GET", httpC = "browser";
+  function renderHttp() {
+    const m = HTTP[httpM];
+    $("#http-desc").textContent = `${httpM}：${m.d}`;
+    const host = httpC === "browser" ? "www.mysite.com" : "api.mysite.com";
+    const accept = httpC === "browser" && httpM === "GET" ? "text/html" : "application/json";
+    let req = `${httpM} ${m.path} HTTP/1.1\nHost: ${host}\nAccept: ${accept}`;
+    if (m.body) req += `\nContent-Type: application/json\n\n${m.body}`;
+    let res = `HTTP/1.1 ${m.code}`;
+    if (httpM === "DELETE") res += "\n\n（沒有內容）";
+    else if (accept === "text/html") res += "\nContent-Type: text/html\n\n<html>\n  <body>\n    <h1>商品列表</h1>\n    <ul><li>鍵盤</li><li>滑鼠</li></ul>\n  </body>\n</html>";
+    else if (httpM === "GET") res += '\nContent-Type: application/json\n\n[\n  { "id": 42, "name": "鍵盤" },\n  { "id": 43, "name": "滑鼠" }\n]';
+    else if (httpM === "POST") res += '\nContent-Type: application/json\n\n{ "orderId": 1001, "status": "created" }';
+    else res += '\nContent-Type: application/json\n\n{ "id": 7, "name": "' + (httpM === "PATCH" ? "Amy Lin" : "Amy") + '" }';
+    $("#http-req").textContent = req; $("#http-res").textContent = res;
+  }
+  segmented($("#http-method"), (v) => { httpM = v; renderHttp(); });
+  segmented($("#http-client"), (v) => { httpC = v; renderHttp(); });
+  renderHttp();
+
+  const CODES = [
+    [200, "成功", "請求成功，例如取得商品列表。"],
+    [201, "已建立", "成功建立新資源，例如 POST 建立訂單。"],
+    [400, "請求錯誤", "請求格式或參數有誤，伺服器看不懂。"],
+    [401, "需要驗證", "還沒登入或憑證無效。"],
+    [403, "禁止存取", "已知道你是誰，但你沒有權限。"],
+    [404, "找不到", "請求的資源不存在。"],
+    [429, "請求過多", "短時間送太多請求，被限流了。"],
+    [500, "伺服器內部錯誤", "伺服器程式出錯。"],
+    [503, "服務無法使用", "伺服器暫時無法處理，例如過載或維護中。"],
+  ];
+  const SCEN = [
+    ["App 成功建立了一筆新訂單。", 201], ["使用者沒登入就想看自己的訂單。", 401], ["一般會員試圖打開管理後台。", 403],
+    ["網址打錯：/prodcuts。", 404], ["爬蟲一秒打了 5,000 次 API。", 429], ["程式碼有 bug，拋出未處理的例外。", 500],
+    ["伺服器正在維護，暫停服務。", 503], ["送出的 JSON 少了一個大括號。", 400], ["順利拿到商品列表。", 200],
+  ];
+  const codesEl = $("#codes"); let quizAns = null;
+  CODES.forEach(([c, n, d]) => {
+    const b = el("button", { class: `code-chip c${String(c)[0]}`, type: "button" }, String(c), el("small", {}, n));
+    b.addEventListener("click", () => {
+      if (quizAns != null) {
+        if (c === quizAns) { b.classList.add("right"); $("#code-a").textContent = `✅ 答對！${c} ${n}：${d}`; quizAns = null; $$(".code-chip", codesEl).forEach((x) => x.classList.remove("dim")); }
+        else { b.classList.remove("wrong"); b.offsetHeight; b.classList.add("wrong"); b.classList.add("dim"); $("#code-a").textContent = `不是 ${c}（${n}），再試一次。`; }
+        return;
+      }
+      $$(".code-chip", codesEl).forEach((x) => x.classList.remove("right", "dim"));
+      $("#code-a").textContent = `${c} ${n}：${d}`;
+    });
+    codesEl.append(b);
+  });
+  $("#code-quiz").addEventListener("click", () => {
+    const [q, a] = SCEN[Math.floor(Math.random() * SCEN.length)];
+    quizAns = a; $$(".code-chip", codesEl).forEach((x) => x.classList.remove("right", "dim", "wrong"));
+    $("#code-q").textContent = "🤔 " + q; $("#code-a").textContent = "點你認為正確的狀態碼。";
+  });
+
+  /* ===================== 1. Little's Law ===================== */
+  const llT = $("#ll-t"), llL = $("#ll-l");
+  let lastDots = 0;
+  function renderLL() {
+    const t = +llT.value, l = +llL.value, c = t * (l / 1000);
+    $("#ll-t-o").textContent = t + " RPS"; $("#ll-l-o").textContent = l + " ms";
+    $("#ll-c").textContent = Number.isInteger(c) ? fmt(c) : c.toFixed(1);
+    $("#ll-formula").textContent = `${t} × ${(l / 1000).toFixed(2)} 秒 = ${c.toFixed(1)} 個請求`;
+    const show = Math.min(Math.round(c), 300), dots = $("#ll-dots");
+    while (dots.children.length > show) dots.lastChild.remove();
+    while (dots.children.length < show) dots.append(el("i", { style: { animationDelay: Math.min((dots.children.length - lastDots) * 8, 400) + "ms" } }));
+    lastDots = show;
+    dots.title = c > 300 ? "（只畫出前 300 個）" : "";
+  }
+  [llT, llL].forEach((i) => i.addEventListener("input", renderLL));
+  $("#ll-preset").addEventListener("click", () => { llT.value = 100; llL.value = 200; renderLL(); toast("100 RPS × 0.2 秒 = 20 個請求"); });
+  renderLL();
+
+  /* ===================== 1. 擴展模擬器 ===================== */
+  const TIERS = [{ n: "小", cap: 1000, ico: "🖥️" }, { n: "中", cap: 2000, ico: "🖥️" }, { n: "大", cap: 4000, ico: "🗄️" }];
+  const sc = { tier: 0, count: 1, down: new Set(), seq: 0 };
+  const scLog = $("#sc-log");
+  function scRender() {
+    const traffic = +$("#sc-t").value;
+    $("#sc-t-o").textContent = fmt(traffic) + " RPS";
+    const farm = $("#sc-farm"); farm.replaceChildren();
+    if (sc.count > 1) farm.append(el("div", { class: "lb" }, "⚖️ Load Balancer（把流量平均分給健康的伺服器）"));
+    const healthy = sc.count - sc.down.size, cap = TIERS[sc.tier].cap;
+    const per = healthy ? traffic / healthy : 0;
+    for (let i = 0; i < sc.count; i++) {
+      const isDown = sc.down.has(i), load = isDown ? 0 : Math.min(per / cap, 1.5);
+      const color = load > 1 ? "var(--red)" : load > 0.75 ? "var(--orange)" : "var(--green)";
+      farm.append(el("div", { class: "srv" + (isDown ? " down" : ""), style: { width: 96 + sc.tier * 14 + "px" } },
+        el("div", { class: "ico" }, TIERS[sc.tier].ico),
+        el("div", { class: "lbl" }, `伺服器 ${i + 1}・${TIERS[sc.tier].n}`),
+        el("div", { class: "meter" }, el("i", { style: { width: Math.min(load, 1) * 100 + "%", background: color } })),
+        el("div", { class: "pct", style: { color } }, isDown ? "—" : Math.round(load * 100) + "%")));
+    }
+    const total = healthy * cap, err = traffic > 0 ? Math.max(0, 1 - total / traffic) : 0;
+    const cost = sc.count * [1, 2.5, 7][sc.tier];
+    $("#sc-stats").replaceChildren(
+      el("div", { class: "stat" }, el("div", { class: "k" }, "總容量"), el("div", { class: "v" }, fmt(total) + " RPS")),
+      el("div", { class: "stat " + (err > 0 ? "bad" : "good") }, el("div", { class: "k" }, "失敗請求比例"), el("div", { class: "v" }, (err * 100).toFixed(err > 0 && err < 0.01 ? 2 : 0) + "%")),
+      el("div", { class: "stat " + (sc.count === 1 ? "bad" : "good") }, el("div", { class: "k" }, "單點故障"), el("div", { class: "v" }, sc.count === 1 ? "有" : "無")),
+      el("div", { class: "stat" }, el("div", { class: "k" }, "相對成本（示意）"), el("div", { class: "v" }, "× " + cost.toFixed(1))));
+    $("#sc-up").disabled = sc.tier >= TIERS.length - 1;
+    $("#sc-out").disabled = sc.count >= 6;
+  }
+  $("#sc-t").addEventListener("input", scRender);
+  $("#sc-up").addEventListener("click", () => { sc.tier++; logTo(scLog, `升級成「${TIERS[sc.tier].n}」機器，每台可扛 ${fmt(TIERS[sc.tier].cap)} RPS。` + (sc.tier === TIERS.length - 1 ? " 已到硬體上限，無法再升級。" : "")); scRender(); });
+  $("#sc-out").addEventListener("click", () => { sc.count++; logTo(scLog, `加入伺服器 ${sc.count}。` + (sc.count === 2 ? " 前面需要 Load Balancer 分流，架構變複雜了。" : ""), "good"); scRender(); });
+  $("#sc-kill").addEventListener("click", () => {
+    const alive = [...Array(sc.count).keys()].filter((i) => !sc.down.has(i));
+    if (!alive.length) return;
+    const i = alive[Math.floor(Math.random() * alive.length)]; sc.down.add(i);
+    const seq = sc.seq;
+    logTo(scLog, sc.count - sc.down.size === 0 ? `伺服器 ${i + 1} 故障，所有請求都失敗！這就是單點故障。` : `伺服器 ${i + 1} 故障，其他伺服器接手流量，服務仍在。`, sc.count - sc.down.size === 0 ? "bad" : "good");
+    scRender();
+    setTimeout(() => { if (sc.seq !== seq) return; sc.down.delete(i); logTo(scLog, `伺服器 ${i + 1} 重啟完成。`); scRender(); }, 4000);
+  });
+  $("#sc-reset").addEventListener("click", () => { Object.assign(sc, { tier: 0, count: 1, down: new Set(), seq: sc.seq + 1 }); $("#sc-t").value = 800; scLog.replaceChildren(); scRender(); });
+  scRender();
+
+  /* ===================== 1. 系統演進 ===================== */
+  const EVO = [
+    ["應用程式與資料庫互相搶 CPU／RAM", "把資料庫獨立到另一台機器", "分開部署"],
+    ["單一 Web Server 忙不過來", "加上多台伺服器分流", "Load Balancer"],
+    ["資料庫掛掉風險升高", "多份資料副本，主機掛了能切換", "複製與故障切換"],
+    ["重複又昂貴的查詢太多", "把結果放在記憶體", "快取"],
+    ["圖片、JS 等靜態檔案傳送慢", "放到離使用者近的節點", "CDN"],
+    ["單一資料庫裝不下", "依規則把資料拆到多台", "分區／分片"],
+    ["耗時的背景工作拖慢回應", "先排隊，交給背景 worker", "訊息佇列"],
+  ];
+  let evoI = 0;
+  $("#evo-next").addEventListener("click", () => {
+    if (evoI >= EVO.length) return;
+    const [p, c, chip] = EVO[evoI++];
+    $("#evo").append(el("div", { class: "evo-item" }, el("div", { class: "n" }, evoI), el("div", {}, el("div", { class: "p" }, "問題：" + p), el("div", { class: "c" }, c)), el("span", { class: "chip" }, chip)));
+    if (evoI >= EVO.length) { $("#evo-next").disabled = true; $("#evo-next").textContent = "完成：依問題逐步加元件 ✓"; }
+  });
+  $("#evo-reset").addEventListener("click", () => { evoI = 0; $("#evo").replaceChildren(); $("#evo-next").disabled = false; $("#evo-next").textContent = "遇到下一個問題 →"; });
+
+  /* ===================== 2. 資料模型 ===================== */
+  function tbl(head, rows) {
+    return el("table", {}, el("thead", {}, el("tr", {}, head.map((h) => el("th", {}, h)))), el("tbody", {}, rows.map((r) => el("tr", {}, r.map((c) => el("td", {}, c))))));
+  }
+  const MODELS = {
+    sql: () => el("div", {},
+      el("p", { style: { fontSize: "14px", color: "var(--text-2)" } }, "固定欄位的資料表，用 user_id 關聯兩張表；適合 JOIN、交易與約束。"),
+      el("div", { class: "grid-2" },
+        el("div", {}, el("b", {}, "Users"), tbl(["user_id", "name"], [[el("span", { class: "fk" }, "1"), "John"], [el("span", { class: "fk" }, "2"), "Amy"]])),
+        el("div", {}, el("b", {}, "Orders"), tbl(["order_id", "user_id", "total"], [["1001", el("span", { class: "fk" }, "1"), "$300"], ["1002", el("span", { class: "fk" }, "2"), "$120"], ["1003", el("span", { class: "fk" }, "1"), "$80"]]))),
+      el("p", { style: { fontSize: "12.5px", color: "var(--text-3)" } }, "常見產品：MySQL、PostgreSQL、Oracle")),
+    doc: () => el("div", {},
+      el("p", { style: { fontSize: "14px", color: "var(--text-2)" } }, "同一個商品集合裡，每份文件可以有不同欄位：手機有 RAM、電池；T 恤有尺寸、材質。"),
+      el("div", { class: "doc-cards" },
+        el("pre", {}, el("code", {}, '{\n  "_id": "p1",\n  "type": "手機",\n  "name": "Phone X",\n  "ram": "8GB",\n  "battery": "4500mAh"\n}')),
+        el("pre", {}, el("code", {}, '{\n  "_id": "p2",\n  "type": "T 恤",\n  "name": "Basic Tee",\n  "size": ["S", "M", "L"],\n  "material": "棉"\n}'))),
+      el("p", { style: { fontSize: "12.5px", color: "var(--text-3)" } }, "常見產品：MongoDB")),
+    kv: () => el("div", {},
+      el("p", { style: { fontSize: "14px", color: "var(--text-2)" } }, "只用 key 直接取值，不需要 JOIN 或複雜查詢。例如 Redis：GET cart:user_123"),
+      el("div", { class: "kv" },
+        el("div", {}, el("span", {}, "cart:user_123"), el("span", { class: "arrow" }, "→"), el("span", {}, '[{"sku":42,"qty":1}]')),
+        el("div", {}, el("span", {}, "session:abc9"), el("span", { class: "arrow" }, "→"), el("span", {}, '{"uid":7,"exp":1700}')),
+        el("div", {}, el("span", {}, "rank:weekly"), el("span", { class: "arrow" }, "→"), el("span", {}, "[Amy, John, …]"))),
+      el("p", { style: { fontSize: "12.5px", color: "var(--text-3)", marginTop: "10px" } }, "常見產品：Redis、DynamoDB")),
+  };
+  const modelView = $("#model-view");
+  function showModel(v) { modelView.replaceChildren(MODELS[v]()); modelView.style.animation = "none"; modelView.offsetHeight; modelView.style.animation = ""; }
+  segmented($("#model-seg"), showModel); showModel("sql");
+
+  /* ===================== 2. 選資料庫小測驗 ===================== */
+  function buildQuiz(root, items, options) {
+    root.replaceChildren();
+    items.forEach((it) => {
+      const box = el("div", { class: "q-item" }, el("div", { class: "q-text" }, it.q));
+      const row = el("div", { class: "btn-row" });
+      options.forEach((opt, oi) => {
+        const b = el("button", { class: "btn", type: "button" }, opt);
+        b.addEventListener("click", () => {
+          $$(".btn", row).forEach((x) => x.classList.toggle("picked", x === b));
+          const right = it.a.includes(oi);
+          box.classList.toggle("correct", right); box.classList.toggle("wrong", !right);
+          $(".q-ans", box)?.remove();
+          box.append(el("div", { class: "q-ans" }, (right ? "✅ " : "🤔 建議答案：" + it.a.map((i) => options[i]).join("／") + "。") + it.why));
+        });
+        row.append(b);
+      });
+      box.append(row); root.append(box);
+    });
+  }
+  buildQuiz($("#db-quiz"), [
+    { q: "🏦 銀行轉帳：扣款與入帳必須一起成功。", a: [0], why: "跨多筆資料、全成或全敗，需要成熟的交易與強一致性，RDBMS 是常見選擇。" },
+    { q: "🛒 以使用者 ID 讀購物車，要求極低延遲。", a: [1], why: "Redis 這類記憶體 key-value 資料庫可以 GET cart:user_123 直接取值，避免複雜查詢。" },
+    { q: "👕 商品目錄：手機、T 恤、書的屬性差很多，還常變動。", a: [1, 2], why: "文件資料庫讓每份文件有不同欄位；但 RDBMS 的 JSON 欄位也能處理，兩者都說得通。" },
+    { q: "📊 需要把使用者、訂單、商品 JOIN 起來做報表。", a: [0], why: "資料彼此關聯、需要彈性查詢與 JOIN，正是關聯式資料庫的強項。" },
+    { q: "📡 1,000 萬個感測器持續寫入讀數，按裝置與時間查詢。", a: [1], why: "大量、獨立、近似 append-only、可依 Sensor ID 與時間分區，適合分散式 NoSQL 或時間序列資料庫。" },
+    { q: "🚀 新創 MVP，需求還不確定。", a: [0], why: "多數應用以 RDBMS 為合理預設；等需求明確再引入其他資料庫。" },
+  ], ["RDBMS 較合適", "可考慮 NoSQL", "兩者都可以"]);
+
+  /* ===================== 2. NoSQL 類型 ===================== */
+  const NOSQL = {
+    kv: ["🔑", "Key-value", "Redis", "直接以 key 查詢、快取、Session、排行榜。", "Redis Cluster 支援分片與複製。"],
+    doc: ["📄", "Document", "MongoDB", "彈性 JSON 類文件、商品目錄、內容管理。", "MongoDB 用 Sharding 分散資料、Replica Set 做複製。"],
+    wide: ["🧱", "Wide-column", "Cassandra、Bigtable、HBase", "大規模分散式讀寫、IoT、時間序列、大量事件。", "Cassandra 以資料分區與複製為核心設計。"],
+    graph: ["🕸️", "Graph", "Neo4j", "複雜關係與圖形遍歷，例如社交關係、推薦。", "擅長「朋友的朋友」這類多層關係查詢。"],
+    cloud: ["☁️", "雲端 key-value／document", "Amazon DynamoDB", "購物車、Session、遊戲資料等。", "DynamoDB 自動分區與複製。"],
+  };
+  function showNoSQL(v) {
+    const [ico, t, ex, use, dist] = NOSQL[v], box = $("#nosql-view");
+    box.replaceChildren(el("div", { style: { display: "flex", gap: "16px", alignItems: "center" } },
+      el("div", { style: { fontSize: "54px" } }, ico),
+      el("div", {}, el("div", { style: { fontWeight: 700, fontSize: "18px" } }, t), el("div", { style: { color: "var(--text-2)", fontSize: "14px" } }, "例子：" + ex),
+        el("div", { style: { marginTop: "6px" } }, "常見用途：" + use), el("div", { style: { fontSize: "13px", color: "var(--text-2)", marginTop: "4px" } }, "分散式：" + dist))));
+    box.style.animation = "none"; box.offsetHeight; box.style.animation = "";
+  }
+  segmented($("#nosql-seg"), showNoSQL); showNoSQL("kv");
+
+  /* ===================== 2. 分區與複製 ===================== */
+  const USERS = ["u1", "u2", "u3", "u4", "u5", "u6"];
+  const UCOL = ["var(--blue)", "var(--green)", "var(--orange)", "var(--purple)", "var(--pink)", "var(--teal)"];
+  const pr = { mode: "part", down: new Set() };
+  function placement(mode) {
+    const nodes = [[], [], []];
+    USERS.forEach((u, i) => {
+      const home = i % 3;
+      if (mode === "part") nodes[home].push([u, i, false]);
+      else if (mode === "rep") nodes.forEach((n, ni) => n.push([u, i, ni !== 0]));
+      else { nodes[home].push([u, i, false]); nodes[(home + 1) % 3].push([u, i, true]); }
+    });
+    return nodes;
+  }
+  function prRender() {
+    const nodes = placement(pr.mode), wrap = $("#pr-nodes"); wrap.replaceChildren();
+    nodes.forEach((recs, ni) => {
+      const down = pr.down.has(ni);
+      const btn = el("button", { class: "btn icon " + (down ? "" : "danger"), type: "button", title: down ? "修復" : "讓它故障" }, down ? "🔧" : "💥");
+      btn.addEventListener("click", () => { down ? pr.down.delete(ni) : pr.down.add(ni); prRender(); });
+      wrap.append(el("div", { class: "dbnode" + (down ? " down" : "") }, el("h5", {}, `節點 ${ni + 1}`, btn),
+        recs.map(([u, i, rep], k) => el("span", { class: "rec" + (rep ? " replica" : ""), style: { background: UCOL[i], animationDelay: k * 40 + "ms" }, title: rep ? "副本" : "主要" }, u))));
+    });
+    const reads = $("#pr-reads"); reads.replaceChildren();
+    let ok = 0;
+    USERS.forEach((u) => {
+      const avail = nodes.some((recs, ni) => !pr.down.has(ni) && recs.some((r) => r[0] === u));
+      if (avail) ok++;
+      reads.append(el("span", { class: avail ? "ok" : "no" }, (avail ? "✓ " : "✕ ") + u));
+    });
+    const per = nodes.map((n) => n.length);
+    const desc = { part: "每台只存 1/3 的資料、只扛 1/3 的寫入，但沒有備份：一台壞掉，那部分資料就讀不到。", rep: "每台都有完整資料，壞兩台都還讀得到；但每筆寫入要寫到每一台，容量和寫入量都沒有分攤。", both: "每筆資料存在兩個節點（虛線為副本）：既分攤負載，又能容忍一台故障。實務上常一起使用。" }[pr.mode];
+    $("#pr-sum").replaceChildren(el("div", {}, desc), el("div", { style: { marginTop: "6px" } }, `每台存放：${per.join("／")} 筆 · 目前可讀取 `, el("b", {}, `${ok} / 6`), " 筆"));
+  }
+  segmented($("#pr-seg"), (v) => { pr.mode = v; prRender(); });
+  $("#pr-reset").addEventListener("click", () => { pr.down.clear(); prRender(); });
+  prRender();
+
+  /* ===================== 2. 事件量計算 ===================== */
+  function evRender() {
+    const u = +$("#ev-u").value * 1e6, e = +$("#ev-e").value, day = u * e;
+    $("#ev-u-o").textContent = fmt(u / 1e6) + " 百萬人"; $("#ev-e-o").textContent = e + " 筆";
+    $("#ev-day").textContent = day >= 1e8 ? (day / 1e8).toFixed(day % 1e8 ? 1 : 0) + " 億筆" : fmt(day / 1e4) + " 萬筆";
+    $("#ev-sec").textContent = fmt(day / 86400) + " 次";
+  }
+  ["#ev-u", "#ev-e"].forEach((i) => $(i).addEventListener("input", evRender)); evRender();
+
+  /* ===================== 2. 吞吐量 ===================== */
+  function tpRender() {
+    const n = +$("#tp-n").value, d = +$("#tp-d").value, real = $("#tp-real").checked;
+    $("#tp-n-o").textContent = n + " 台"; $("#tp-d-o").textContent = fmt(d);
+    const ideal = n * 10000, eff = real ? Math.max(0.55, 1 - 0.08 * (n - 1)) : 1, cap = ideal * eff;
+    const max = Math.max(60000, d, ideal);
+    const bar = (label, v, color) => el("div", { class: "bar-row" }, el("span", {}, label), el("div", { class: "bar-track" }, el("i", { style: { width: (v / max) * 100 + "%", background: color } })), el("span", { class: "v" }, fmt(v)));
+    $("#tp-bars").replaceChildren(bar("需求", d, "var(--orange)"), bar(real ? "實際容量" : "理想容量", cap, cap >= d ? "var(--green)" : "var(--red)"));
+    const need = (() => { for (let k = 1; k <= 20; k++) { const c = k * 10000 * (real ? Math.max(0.55, 1 - 0.08 * (k - 1)) : 1); if (c >= d) return k; } return "20+"; })();
+    $("#tp-msg").textContent = (cap >= d ? "✅ 扛得住。" : "❌ 不夠，寫入會排隊或失敗。") + ` 這個需求${real ? "在示意的協調成本下" : "在理想情況下"}至少需要 ${need} 台。` + (real ? " 真實擴展通常不會完美線性成長。" : "");
+  }
+  ["#tp-n", "#tp-d", "#tp-real"].forEach((i) => $(i).addEventListener("input", tpRender)); tpRender();
+
+  /* ===================== 2. Polyglot ===================== */
+  const DBS = { pg: ["🐘 PostgreSQL", "使用者、訂單：需要關聯、交易與完整性"], redis: ["🔴 Redis", "快取、Session、購物車：key 直接取值、極低延遲"], mongo: ["🍃 MongoDB", "商品目錄：欄位彈性的文件"] };
+  const DATA = [["使用者帳戶", "pg", "帳戶資料有唯一約束（如 email）且與訂單關聯。"], ["訂單", "pg", "建立訂單要和扣庫存一起成功，需要交易。"], ["Session", "redis", "每次請求都要讀，按 session id 直接取值即可。"], ["熱門查詢快取", "redis", "把昂貴查詢結果放記憶體，減輕主資料庫負擔。"], ["購物車", "redis", "以 user ID 直接讀寫，要求低延遲。"], ["商品目錄", "mongo", "不同商品屬性差異大，文件模型較自然。"]];
+  const dbsEl = $("#poly-dbs");
+  Object.entries(DBS).forEach(([k, [t, d]]) => dbsEl.append(el("div", { class: "dbcard", "data-db": k }, el("div", { class: "t" }, t), el("div", { class: "d" }, d))));
+  DATA.forEach(([name, db, why]) => {
+    const b = el("button", { class: "chip-btn", type: "button" }, name);
+    b.addEventListener("click", () => {
+      $$(".chip-btn", $("#poly-chips")).forEach((x) => x.classList.toggle("sel", x === b));
+      $$(".dbcard", dbsEl).forEach((c) => c.classList.toggle("hit", c.dataset.db === db));
+      $("#poly-why").textContent = `→ ${DBS[db][0]}：${why}`;
+    });
+    $("#poly-chips").append(b);
+  });
+
+  /* ===================== 3. 轉帳模擬器 ===================== */
+  const tx = { lines: [], i: 0, bal: [1000, 500], busy: false, done: false };
+  function txBuild() {
+    const on = $("#tx-on").checked;
+    const L = [];
+    if (on) L.push({ t: "BEGIN;", k: "begin" });
+    L.push({ t: "-- John 扣款 100 元", k: "c" });
+    L.push({ t: "UPDATE accounts\n  SET balance = balance - 100\n  WHERE account_id = 1;", k: "debit" });
+    L.push({ t: "-- Amy 收到 100 元", k: "c" });
+    L.push({ t: "UPDATE accounts\n  SET balance = balance + 100\n  WHERE account_id = 2;", k: "credit" });
+    if (on) L.push({ t: "COMMIT;", k: "commit" });
+    tx.lines = L; tx.i = 0; tx.bal = [1000, 500]; tx.done = false; tx.pending = false;
+    const box = $("#tx-sql"); box.replaceChildren();
+    L.forEach((l) => box.append(el("div", { class: l.k === "c" ? "cm" : "" }, l.t)));
+    $("#tx-log").replaceChildren();
+    txBal(); $("#tx-total").className = "total"; $("#tx-total").textContent = "兩人總額：1500";
+    $("#tx-run").disabled = false; $("#tx-step").disabled = false;
+  }
+  function txBal(changed) {
+    [1, 2].forEach((id) => {
+      const e = $("#bal-" + id); e.textContent = tx.bal[id - 1];
+      e.classList.remove("up", "down");
+      if (changed && changed[id - 1]) { e.classList.add(changed[id - 1] > 0 ? "up" : "down"); setTimeout(() => e.classList.remove("up", "down"), 900); }
+    });
+  }
+  async function txStep() {
+    if (tx.busy || tx.done) return false;
+    tx.busy = true;
+    const on = $("#tx-on").checked, fail = $("#tx-fail").checked, rows = $$("#tx-sql > div"), log = $("#tx-log");
+    while (tx.i < tx.lines.length && tx.lines[tx.i].k === "c") { rows[tx.i].classList.add("done"); tx.i++; }
+    const line = tx.lines[tx.i], row = rows[tx.i];
+    rows.forEach((r) => r.classList.remove("cur")); row.classList.add("cur");
+    await sleep(450);
+    if (line.k === "begin") { tx.pending = true; logTo(log, "BEGIN：開始交易，之後的修改先暫存，尚未正式生效。"); }
+    else if (line.k === "debit") { tx.bal[0] -= 100; txBal([-1, 0]); logTo(log, on ? "John −100（交易中，還沒提交）。" : "John −100，沒有交易包著，這筆修改立刻生效（自動提交）。"); }
+    else if (line.k === "credit") {
+      if (fail) {
+        row.classList.remove("cur"); row.classList.add("fail");
+        logTo(log, "💥 系統當機！Amy 的入帳沒有執行。", "bad");
+        await sleep(600);
+        if (on) {
+          rows.slice(tx.i + 1).forEach((r) => { if (!r.classList.contains("cm")) r.classList.add("skip"); });
+          const rb = el("div", { class: "rb" }, "ROLLBACK;  -- 取代 COMMIT"); $("#tx-sql").append(rb);
+          await sleep(400);
+          tx.bal = [1000, 500]; txBal([1, 0]);
+          logTo(log, "ROLLBACK：交易沒有 COMMIT，暫存的修改全部取消，John 的 100 元回來了。", "good");
+          $("#tx-total").className = "total good"; $("#tx-total").textContent = "兩人總額：1500 ✓ 沒有錢消失（Atomicity）";
+        } else {
+          logTo(log, "John 已經被扣款，Amy 卻沒收到：100 元憑空消失了。", "bad");
+          $("#tx-total").className = "total bad"; $("#tx-total").textContent = "兩人總額：1400 ✕ 少了 100 元！";
+        }
+        tx.done = true;
+      } else {
+        tx.bal[1] += 100; txBal([0, 1]);
+        logTo(log, on ? "Amy +100（交易中，還沒提交）。" : "Amy +100，立刻生效。");
+      }
+    } else if (line.k === "commit") { logTo(log, "COMMIT：兩筆修改一起正式保存。", "good"); tx.pending = false; }
+    if (!tx.done) { row.classList.remove("cur"); row.classList.add("done"); tx.i++; }
+    while (tx.i < tx.lines.length && tx.lines[tx.i].k === "c") { rows[tx.i].classList.add("done"); tx.i++; }
+    if (!tx.done && tx.i >= tx.lines.length) {
+      tx.done = true;
+      $("#tx-total").className = "total good"; $("#tx-total").textContent = `兩人總額：${tx.bal[0] + tx.bal[1]} ✓ 轉帳成功`;
+    }
+    if (tx.done) { $("#tx-run").disabled = true; $("#tx-step").disabled = true; }
+    tx.busy = false;
+    return true;
+  }
+  $("#tx-step").addEventListener("click", txStep);
+  $("#tx-run").addEventListener("click", async () => { $("#tx-run").disabled = true; while (await txStep()) await sleep(350); });
+  $("#tx-reset").addEventListener("click", () => { if (!tx.busy) txBuild(); });
+  ["#tx-on", "#tx-fail"].forEach((i) => $(i).addEventListener("change", () => { if (!tx.busy) txBuild(); }));
+  txBuild();
+
+  /* ===================== 3. ACID ===================== */
+  const ACID = [
+    ["A", "Atomicity", "原子性", "var(--red)", "全部成功或全部失敗，不留半套結果。", "轉帳時扣款成功、入帳失敗 → 整筆回滾。"],
+    ["C", "Consistency", "一致性", "var(--orange)", "交易前後都符合資料庫規則。", "例如「餘額不可小於 0」的約束在交易後仍成立。"],
+    ["I", "Isolation", "隔離性", "var(--blue)", "同時執行的交易不會產生不允許的相互干擾。", "兩人同時搶最後一個座位，不會都訂到。"],
+    ["D", "Durability", "持久性", "var(--green)", "成功提交的交易，在其承諾的故障條件下不會遺失。", "COMMIT 後伺服器斷電重啟，轉帳結果還在。"],
+  ];
+  ACID.forEach(([L, en, zh, c, d, ex]) => {
+    const b = el("button", { class: "flip", type: "button", "aria-label": `${en} ${zh}，點擊翻面` },
+      el("div", { class: "flip-inner" },
+        el("div", { class: "face front", style: { background: `linear-gradient(135deg, ${c}, color-mix(in srgb, ${c} 70%, #000))` } }, el("div", { class: "L" }, L), el("div", { class: "w" }, en), el("div", { class: "z" }, zh + " · 點我翻面")),
+        el("div", { class: "face back" }, el("b", {}, `${en}（${zh}）`), el("div", {}, d), el("div", { style: { marginTop: "8px", color: "var(--text-2)", fontSize: "12.5px" } }, "例：" + ex))));
+    b.addEventListener("click", () => b.classList.toggle("on"));
+    $("#acid").append(b);
+  });
+
+  /* ===================== 3. 需要交易嗎 ===================== */
+  buildQuiz($("#tx-quiz"), [
+    { q: "🛍️ 建立訂單並扣除庫存", a: [0], why: "訂單建立了但庫存沒扣（或反過來）都會出錯，兩者要一起成功。" },
+    { q: "🌡️ 寫入一筆溫度感測讀數", a: [1], why: "每筆讀數獨立新增，不需要和其他資料一起成功或失敗。" },
+    { q: "🎬 保留電影座位並建立訂票紀錄", a: [0], why: "座位保留和訂票紀錄互相依賴，要全成或全敗。" },
+    { q: "🗡️ 遊戲道具交易：移除賣家物品並交給買家", a: [0], why: "只做一半會讓道具複製或消失。" },
+    { q: "🖱️ 記錄一次網頁點擊事件（Clickstream）", a: [1], why: "單一事件 append-only，不需要跨資料交易。" },
+    { q: "🙋 會員註冊：同時建立帳號與初始個人資料", a: [0], why: "只建立帳號卻沒有個人資料，會留下不完整的使用者。" },
+  ], ["需要交易", "通常不需要"]);
+
+  /* ===================== 4. 關鍵結論 ===================== */
+  const TAKE = [
+    ["DNS 只負責把網域解析成 IP", "用戶端取得 IP 後直接連到 Web Server，DNS 不會轉送 HTTP 請求。"],
+    ["多個軟體元件可以先放同一台", "「單一伺服器」說的是承載應用程式的機器數量，不代表完全沒有外部基礎設施服務。"],
+    ["單機易起步，但有上限與單點故障", "垂直擴展升級機器，水平擴展增加機器。"],
+    ["RDBMS 與 NoSQL 各有適用情境", "NoSQL 不天然更快，RDBMS 也能處理大量資料並水平擴展。"],
+    ["看工作負載決定分散式或交易設計", "大量、獨立、可分區、存取模式可預測的寫入，常適合分散式資料庫；跨多筆資料、要求全成或全敗的操作，需要明確的交易設計。"],
+    ["BEGIN、COMMIT、ROLLBACK", "BEGIN 開始交易、COMMIT 提交、ROLLBACK 回滾；交易是一種資料庫能力，不只屬於銀行或 RDBMS。"],
+    ["先理解需求，再選最簡單的方案", "先理解需求與資料存取方式，再選最簡單且足以滿足需求的元件與資料庫。"],
+  ];
+  TAKE.forEach(([t, d], i) => $("#takeaways").append(el("details", {}, el("summary", {}, el("span", { class: "n" }, i + 1), t), el("div", {}, d))));
+
+  /* ===================== 4. 自我測驗 ===================== */
+  const FINAL = [
+    { q: "用戶端查完 DNS 之後，HTTP 請求會經過 DNS 伺服器轉送嗎？", o: ["會，DNS 會轉送", "不會，用戶端直接連到 Web Server"], a: 1, why: "DNS 只負責解析；查到 IP 後用戶端直接連線。" },
+    { q: "DNS 正常但 Web Server 故障，使用者會怎樣？", o: ["找不到 IP", "知道 IP，但拿不到成功回應", "一切正常"], a: 1, why: "DNS 可用性和伺服器可用性是兩件事。" },
+    { q: "100 RPS、平均延遲 200 ms，平均同時處理多少請求？", o: ["2", "20", "200", "500"], a: 1, why: "100 × 0.2 = 20（Little's Law）。" },
+    { q: "哪一種擴展方式可以消除單點故障？", o: ["垂直擴展", "水平擴展"], a: 1, why: "多台伺服器時一台壞了其他能接手；升級單台機器仍是單點。" },
+    { q: "Partitioning 的主要目的是？", o: ["把同一份資料存多份以提高可用性", "把不同資料分到不同機器以分散負載"], a: 1, why: "前者是 Replication。" },
+    { q: "轉帳到一半當機，交易沒有 COMMIT，資料庫應該？", o: ["保留已扣款的結果", "ROLLBACK，回到交易前狀態"], a: 1, why: "Atomicity：全部成功或全部失敗。" },
+  ];
+  const QKEY = "sd-quiz:week-01";
+  function buildFinal() {
+    let saved = {}; try { saved = JSON.parse(localStorage.getItem(QKEY) || "{}"); } catch {}
+    const root = $("#final-quiz"); root.replaceChildren();
+    const score = () => { const s = Object.entries(saved).filter(([i, v]) => FINAL[i].a === v).length; $("#quiz-score").textContent = `${s} / ${FINAL.length}`; if (Object.keys(saved).length === FINAL.length && s === FINAL.length) toast("🏆 全對！"); };
+    FINAL.forEach((it, qi) => {
+      const box = el("div", { class: "q-item" }, el("div", { class: "q-text" }, `${qi + 1}. ${it.q}`));
+      const row = el("div", { class: "btn-row" });
+      const answer = (oi, silent) => {
+        $$(".btn", row).forEach((x, xi) => { x.classList.toggle("picked", xi === oi); x.disabled = true; });
+        const right = oi === it.a; box.classList.add(right ? "correct" : "wrong");
+        box.append(el("div", { class: "q-ans" }, (right ? "✅ 正確。" : `❌ 正確答案：${it.o[it.a]}。`) + it.why));
+        saved[qi] = oi; try { localStorage.setItem(QKEY, JSON.stringify(saved)); } catch {}
+        if (!silent) score();
+      };
+      it.o.forEach((o, oi) => { const b = el("button", { class: "btn", type: "button" }, o); b.addEventListener("click", () => answer(oi)); row.append(b); });
+      box.append(row); root.append(box);
+      if (saved[qi] != null) answer(saved[qi], true);
+    });
+    score();
+  }
+  $("#quiz-reset").addEventListener("click", () => { try { localStorage.removeItem(QKEY); } catch {} buildFinal(); });
+  buildFinal();
+
+  SD.initWeek({ id: "week-01" });
+})();
+</script>
+</body>
+</html>
