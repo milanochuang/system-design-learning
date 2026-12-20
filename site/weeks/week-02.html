@@ -362,22 +362,45 @@
       <div class="section reveal" id="s-arch">
         <h3>完整架構（Figure 1-6）與還剩下的單點</h3>
         <p>一次請求的路徑：DNS 查 IP → 連到 load balancer → 分到 Server 1 或 2 → 讀走 replica、寫走 primary。</p>
-        <div class="mermaid-box">
-          <div class="mermaid">
-flowchart LR
-    U[使用者] -->|1. 查 IP| DNS[DNS]
-    U -->|2. 連線| LB[Load Balancer]
-    LB --> S1[Server 1]
-    LB --> S2[Server 2]
-    S1 -->|寫| P[(Primary)]
-    S2 -->|寫| P
-    S1 -->|讀| R1[(Replica 1)]
-    S2 -->|讀| R2[(Replica 2)]
-    P -.複製.-> R1
-    P -.複製.-> R2
-          </div>
-          <div class="caption">筆記中的 Figure 1-6（Mermaid）</div>
-        </div>
+        <figure class="diagram">
+          <svg viewBox="0 0 920 380" role="img" aria-labelledby="fig16-t fig16-d">
+            <title id="fig16-t">Figure 1-6：加入負載平衡器與資料庫複製後的架構</title>
+            <desc id="fig16-d">使用者先向 DNS 查 IP，再連到 Load Balancer；Load Balancer 把請求分給 Server 1 或 Server 2。兩台 Server 的寫入都送到 Primary，讀取分別走 Replica 1 與 Replica 2；Primary 以虛線單向複製到兩台 Replica。</desc>
+            <defs>
+              <marker id="fig16-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-arrow" d="M0 0 L10 5 L0 10 z"/></marker>
+            </defs>
+            <g marker-end="url(#fig16-arrow)">
+              <path class="dg-edge" d="M150 160 C190 160 190 60 228 60"/>
+              <path class="dg-edge" d="M150 180 C185 180 180 250 213 250"/>
+              <path class="dg-edge" d="M365 240 C400 240 400 110 438 110"/>
+              <path class="dg-edge" d="M365 260 C400 260 400 290 438 290"/>
+              <path class="dg-edge" d="M560 100 C650 70 700 70 783 75"/>
+              <path class="dg-edge" d="M560 300 C650 330 700 330 783 325"/>
+              <path class="dg-edge" d="M560 125 C600 125 600 185 633 190"/>
+              <path class="dg-edge" d="M560 275 C600 275 600 215 633 210"/>
+              <path class="dg-edge dashed" d="M745 180 C765 180 772 120 798 113"/>
+              <path class="dg-edge dashed" d="M745 220 C765 220 772 282 798 289"/>
+            </g>
+            <text class="dg-label" x="189" y="104">1. 查 IP</text>
+            <text class="dg-label" x="181" y="220">2. 連線</text>
+            <text class="dg-label" x="668" y="76">讀</text>
+            <text class="dg-label" x="668" y="324">讀</text>
+            <text class="dg-label" x="598" y="156">寫</text>
+            <text class="dg-label" x="598" y="244">寫</text>
+            <text class="dg-label" x="772" y="146">複製</text>
+            <text class="dg-label" x="772" y="254">複製</text>
+
+            <g class="dg-node" data-k="user"><rect class="dg-box" x="30" y="145" width="120" height="50" rx="10"/><text class="dg-text" x="90" y="170">使用者</text></g>
+            <g class="dg-node" data-k="dns"><rect class="dg-box" x="230" y="35" width="120" height="50" rx="10"/><text class="dg-text" x="290" y="60">DNS</text></g>
+            <g class="dg-node" data-k="lb"><rect class="dg-box" x="215" y="225" width="150" height="50" rx="10"/><text class="dg-text" x="290" y="250">Load Balancer</text></g>
+            <g class="dg-node" data-k="web"><rect class="dg-box" x="440" y="85" width="120" height="50" rx="10"/><text class="dg-text" x="500" y="110">Server 1</text></g>
+            <g class="dg-node" data-k="web"><rect class="dg-box" x="440" y="265" width="120" height="50" rx="10"/><text class="dg-text" x="500" y="290">Server 2</text></g>
+            <g class="dg-node" data-k="primary"><path class="dg-db" d="M635 173 L635 227 A55 9 0 0 0 745 227 L745 173 A55 9 0 0 0 635 173 Z"/><ellipse class="dg-db-top" cx="690" cy="173" rx="55" ry="9"/><text class="dg-text" x="690" y="205">Primary</text></g>
+            <g class="dg-node" data-k="replica"><path class="dg-db" d="M785 53 L785 107 A55 9 0 0 0 895 107 L895 53 A55 9 0 0 0 785 53 Z"/><ellipse class="dg-db-top" cx="840" cy="53" rx="55" ry="9"/><text class="dg-text" x="840" y="85">Replica 1</text></g>
+            <g class="dg-node" data-k="replica"><path class="dg-db" d="M785 293 L785 347 A55 9 0 0 0 895 347 L895 293 A55 9 0 0 0 785 293 Z"/><ellipse class="dg-db-top" cx="840" cy="293" rx="55" ry="9"/><text class="dg-text" x="840" y="325">Replica 2</text></g>
+          </svg>
+          <figcaption>筆記中的 Figure 1-6。點下方的元件，圖上會標出它是不是單點。</figcaption>
+        </figure>
         <div class="card">
           <div class="card-head"><h4>這張圖裡，誰還是單點故障？</h4><span class="hint">點元件看答案</span></div>
           <div class="spof" id="spof"></div>
@@ -885,6 +908,9 @@ flowchart LR
     const b = el("button", { type: "button", "aria-label": `${name} 是不是單點故障？` }, el("span", { class: "ico" }, ico), name);
     b.addEventListener("click", () => {
       b.classList.add(yes ? "yes" : "no");
+      // 同時在上方的 SVG 架構圖標出：紅＝單點，綠＝不是單點
+      const key = { DNS: "dns", "Load Balancer": "lb", "Web Server": "web", Primary: "primary", Replica: "replica" }[name];
+      $$('#s-arch .dg-node[data-k="' + key + '"]').forEach((g) => g.classList.add(yes ? "hl-bad" : "hl-ok"));
       const d = $("#spof-detail"); d.innerHTML = `${yes ? "🔴 <b>是單點。</b>" : "🟢 <b>不是單點。</b>"}${why}`;
       d.style.animation = "none"; d.offsetHeight; d.style.animation = "";
       if ($$("#spof button").every((x) => x.classList.contains("yes") || x.classList.contains("no")))

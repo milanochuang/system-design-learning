@@ -232,20 +232,34 @@
           <div class="log" id="flow-log" aria-live="polite"></div>
         </div>
         <div class="callout key"><span class="ic">💡</span><div><p><b>DNS 不會轉送 HTTP 請求。</b>DNS 查詢完成後，用戶端直接連到伺服器。DNS 結果可以快取，所以並非每次請求都需要重新查詢。試試看：打開「已有 DNS 快取」再加上「DNS 故障」，請求依然成功。</p></div></div>
-        <div class="mermaid-box">
-          <div class="mermaid">
-sequenceDiagram
-    participant C as 用戶端
-    participant D as DNS Resolver
-    participant S as Web Server
-    C->>D: 查詢 api.mysite.com 的 IP
-    D-->>C: 15.125.23.214
-    C->>S: 建立 HTTPS 連線並送出 GET /products
-    Note right of S: 處理請求
-    S-->>C: 200 OK + 回應資料
-          </div>
-          <div class="caption">筆記中的循序圖（Mermaid）</div>
-        </div>
+        <figure class="diagram">
+          <svg viewBox="0 0 860 330" role="img" aria-labelledby="seq-t seq-d">
+            <title id="seq-t">一次請求的循序圖</title>
+            <desc id="seq-d">用戶端向 DNS Resolver 查詢 api.mysite.com 的 IP，取得 15.125.23.214；接著直接連到 Web Server 建立 HTTPS 連線並送出 GET /products；Web Server 處理請求後回傳 200 OK 與回應資料。</desc>
+            <defs>
+              <marker id="seq-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-arrow" d="M0 0 L10 5 L0 10 z"/></marker>
+            </defs>
+            <line class="dg-life" x1="130" y1="58" x2="130" y2="318"/>
+            <line class="dg-life" x1="430" y1="58" x2="430" y2="318"/>
+            <line class="dg-life" x1="730" y1="58" x2="730" y2="318"/>
+            <g class="dg-node"><rect class="dg-box" x="50" y="14" width="160" height="44" rx="10"/><text class="dg-text" x="130" y="36">用戶端</text></g>
+            <g class="dg-node"><rect class="dg-box" x="350" y="14" width="160" height="44" rx="10"/><text class="dg-text" x="430" y="36">DNS Resolver</text></g>
+            <g class="dg-node"><rect class="dg-box" x="650" y="14" width="160" height="44" rx="10"/><text class="dg-text" x="730" y="36">Web Server</text></g>
+            <g marker-end="url(#seq-arrow)">
+              <line class="dg-edge" x1="130" y1="108" x2="427" y2="108"/>
+              <line class="dg-edge dashed" x1="430" y1="158" x2="133" y2="158"/>
+              <line class="dg-edge" x1="130" y1="208" x2="727" y2="208"/>
+              <line class="dg-edge dashed" x1="730" y1="296" x2="133" y2="296"/>
+            </g>
+            <text class="dg-label" x="280" y="90">① 查詢 api.mysite.com 的 IP</text>
+            <text class="dg-label" x="280" y="140">② 15.125.23.214</text>
+            <text class="dg-label" x="430" y="190">③ 建立 HTTPS 連線並送出 GET /products</text>
+            <rect class="dg-note" x="745" y="228" width="100" height="36" rx="6"/>
+            <text class="dg-sub" x="795" y="246">處理請求</text>
+            <text class="dg-label" x="430" y="278">④ 200 OK + 回應資料</text>
+          </svg>
+          <figcaption>筆記中的循序圖：DNS 只負責解析，請求不經過 DNS。</figcaption>
+        </figure>
       </div>
 
       <div class="section reveal" id="s-dns">

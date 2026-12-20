@@ -16,6 +16,7 @@
 import { readdirSync, readFileSync, writeFileSync, existsSync, mkdirSync, cpSync, rmSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // 筆記資料夾：markdown/（目前 repo 使用）與 notes/ 都支援；同一週兩邊都有時，以清單後面的為準
@@ -148,7 +149,25 @@ if (dist) {
   }
   // 根目錄的 week_N.md 複製到 notes/
   for (const e of entries) if (e.source !== e.note) { mkdirSync(dirname(join(out, e.note)), { recursive: true }); cpSync(join(ROOT, e.source), join(out, e.note)); }
-  writeFileSync(join(out, 'weeks.json'), manifest);
+  // 快取版本號：GitHub Pages 會讓瀏覽器快取檔案約 10 分鐘，部署後可能還拿到舊的 CSS／JS。
+  // 依內容雜湊在引用處加上 ?v=，內容一變網址就變，瀏覽器會立刻抓新版。
+  const hash = (buf) => createHash('sha256').update(buf).digest('hex').slice(0, 10);
+  const assetVer = {};
+  for (const f of ['macos.css', 'app.js']) {
+    const fp = join(out, 'assets', f);
+    if (existsSync(fp)) assetVer[f] = hash(readFileSync(fp));
+  }
+  const htmlFiles = ['index.html', ...(existsSync(join(out, 'weeks')) ? readdirSync(join(out, 'weeks')).filter((f) => f.endsWith('.html')).map((f) => `weeks/${f}`) : [])];
+  const pageVer = {};
+  for (const rel of htmlFiles) {
+    const fp = join(out, rel);
+    let html = readFileSync(fp, 'utf8');
+    for (const [f, v] of Object.entries(assetVer)) html = html.replaceAll(`assets/${f}"`, `assets/${f}?v=${v}"`);
+    writeFileSync(fp, html);
+    pageVer[rel] = hash(html);
+  }
+  const deployed = entries.map(({ source, ...rest }) => (rest.hasPage && pageVer[rest.page] ? { ...rest, page: `${rest.page}?v=${pageVer[rest.page]}` } : rest));
+  writeFileSync(join(out, 'weeks.json'), JSON.stringify(deployed, null, 2) + '\n');
   writeFileSync(join(out, '.nojekyll'), '');
   console.log(`✅ ${dist}/：${summary}`);
 }
