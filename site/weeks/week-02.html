@@ -241,7 +241,7 @@
           <div class="card-head"><h4>讀寫分流計算機</h4><button class="btn ghost" id="ld-preset" type="button">套用筆記的例子</button></div>
           <div class="grid-3" style="margin-bottom:14px">
             <div class="slider-field"><label for="ld-qps">總查詢量（QPS）<output id="ld-qps-o">10,000</output></label><input type="range" id="ld-qps" min="2000" max="40000" step="1000" value="10000"></div>
-            <div class="slider-field"><label for="ld-read">讀取比例<output id="ld-read-o">95%</output></label><input type="range" id="ld-read" min="50" max="99" step="1" value="95"></div>
+            <div class="slider-field"><label for="ld-read">讀取比例<output id="ld-read-o">95%</output></label><input type="range" id="ld-read" min="10" max="99" step="1" value="95"></div>
             <div class="slider-field"><label for="ld-n">Replica 數量<output id="ld-n-o">3</output></label><input type="range" id="ld-n" min="0" max="10" step="1" value="3"></div>
           </div>
           <div id="ld-bars"></div>
@@ -252,6 +252,24 @@
           </div>
           <div class="detail" id="ld-msg" aria-live="polite"></div>
           <p style="font-size:12px;color:var(--text-3);margin:8px 0 0">假設每台機器約可處理 5,000 QPS（示意，非實際規格），灰線是上限。</p>
+        </div>
+        <div class="callout key" id="ld-explain">
+          <span class="ic">💡</span>
+          <div>
+            <p><b>這個計算機想講的是：加 replica 只能分攤「讀」，不能分攤「寫」。</b></p>
+            <p>用筆記的數字來看，每秒 10,000 次查詢、95% 是讀：</p>
+            <ul>
+              <li><b>寫入 500 次</b>：全部由 primary 處理。</li>
+              <li><b>讀取 9,500 次</b>：3 台 replica 平分，每台約 3,167 次。</li>
+              <li><b>每台 replica 實際負擔約 3,667 次</b>：因為要和 primary 保持資料一致，每台還得把那 500 次寫入全部重做一遍（3,167 + 500），也就是上方的「重播寫入」。</li>
+            </ul>
+            <p>所以讀多寫少時，加 replica 很有效。寫入一多，加再多台也沒用，因為每台都要承受全部的寫入量，這時通常要靠 sharding 把資料拆開，才能分攤寫入。</p>
+            <p>長條上的灰色直線是單台的容量上限（這裡假設每秒 5,000 次）。把「讀取比例」拉到 40%，寫入會變成每秒 6,000 次，primary 和每台 replica 都會超過那條線，再加 replica 也救不回來。</p>
+            <div class="btn-row" style="margin-top:8px">
+              <button class="btn" id="ld-try40" type="button" aria-label="把讀取比例設為 40%，看寫入超過上限">🧪 試試看：讀取比例 40%</button>
+              <button class="btn" id="ld-try40-more" type="button" aria-label="讀取比例 40% 時把 replica 加到 10 台">➕ 再把 replica 加到 10 台</button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -711,6 +729,10 @@
   }
   ["#ld-qps", "#ld-read", "#ld-n"].forEach((s) => $(s).addEventListener("input", ldUpdate));
   $("#ld-preset").addEventListener("click", () => { $("#ld-qps").value = 10000; $("#ld-read").value = 95; $("#ld-n").value = 3; ldUpdate(); });
+  // 說明區塊的「試試看」：直接把計算機調到說明裡的情境，並捲回計算機
+  const ldTry = (read, n) => { $("#ld-qps").value = 10000; $("#ld-read").value = read; $("#ld-n").value = n; ldUpdate(); $("#s-load .card").scrollIntoView({ behavior: SD.reducedMotion() ? "auto" : "smooth", block: "center" }); };
+  $("#ld-try40").addEventListener("click", () => ldTry(40, 3));
+  $("#ld-try40-more").addEventListener("click", () => ldTry(40, 10));
   ldUpdate();
 
   /* ===================== 1. 為什麼只讓一台寫 ===================== */
