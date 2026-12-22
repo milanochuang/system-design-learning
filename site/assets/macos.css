@@ -135,6 +135,11 @@ code, kbd, pre { font-family: var(--mono); font-size: 0.88em; }
 }
 :root[data-theme="dark"] .segmented .seg-thumb { background: #636366; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .segmented .seg-thumb { background: #636366; } }
+/* 手機寬度：互動頁卡片內的分段控制改為填滿整列、文字可換行，避免長選項被裁掉（外殼的週頁籤不受影響，仍可左右滑動） */
+@media (max-width: 560px) {
+  .card .segmented { display: flex; width: 100%; height: auto; min-height: 30px; overflow: visible; }
+  .card .segmented button { flex: 1 1 0; min-width: 0; white-space: normal; line-height: 1.25; padding: 6px 8px; text-align: center; }
+}
 .segmented button .badge-soon { font-size: 10px; color: var(--text-3); margin-left: 4px; }
 
 /* ---------- 按鈕 ---------- */
