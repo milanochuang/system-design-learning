@@ -243,6 +243,7 @@
   const FALLBACK_WEEKS = [
     { week: 1, title: "System Design Basics：主題整理", note: "notes/week_01.md", page: "weeks/week-01.html", hasPage: true },
     { week: 2, title: "Database Replication：主從複製、容錯與 Sharding", note: "notes/week_02.md", page: "weeks/week-02.html", hasPage: true },
+    { week: 3, title: "快取（Caching）：讀寫策略、TTL 與 LRU", note: "notes/week_03.md", page: "weeks/week-03.html", hasPage: true },
   ];
 
   async function loadManifest() {
