@@ -1,0 +1,67 @@
+# 每次 master 有新筆記或網站改動，就重建 weeks.json（新一週頁籤）並部署到 GitHub Pages。
+# 前置設定：Settings → Pages → Build and deployment → Source 選「GitHub Actions」。
+name: Deploy site
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "markdown/**"
+      - "notes/**"
+      - "week_*.md"
+      - "site/**"
+      - "scripts/**"
+      - "package.json"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 同時只跑一次部署；新的推送會排在後面，不會中斷進行中的部署
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: 產生 weeks.json 並組裝網站
+        run: npm run build
+
+      - name: 列出本次部署的週次
+        run: |
+          {
+            echo "### 部署的週次"
+            echo
+            echo "| 週 | 標題 | 互動頁 |"
+            echo "| --- | --- | --- |"
+            node -e 'for (const w of JSON.parse(require("fs").readFileSync("_site/weeks.json","utf8"))) console.log(`| ${w.week} | ${w.title} | ${w.hasPage ? "✅" : "製作中（以筆記呈現）"} |`)'
+            echo
+            echo "缺互動頁的週次：在本機 Claude Code 執行 /new-week N 產生 site/weeks/week-NN.html 並開 PR（npm run missing-pages 可列出清單）。"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

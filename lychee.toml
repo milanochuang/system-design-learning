@@ -1,0 +1,18 @@
+# 失效連結檢查設定：https://lychee.cli.rs/
+# 遇到暫時性錯誤時重試，避免偶發網路問題讓 CI 失敗
+max_retries = 3
+timeout = 20
+accept = ["200..=299", "429"]
+
+# 這些網站會擋自動化請求或需要登入，無法可靠檢查，略過
+exclude = [
+  "^https://chatgpt\\.com/share/",
+  "^https://chat\\.openai\\.com/share/",
+  "^https://claude\\.ai/",
+  "^https://(www\\.)?linkedin\\.com/",
+  # 讀書會網站在 GitHub Pages 啟用前會是 404，啟用後可移除這行
+  "^https://milanochuang\\.github\\.io/system-design-learning",
+]
+
+# 範本裡的佔位連結不檢查
+exclude_path = ["notes/_template.md"]

@@ -1,6 +1,25 @@
+---
+week: 1
+title: System Design Basics：主題整理
+date: 2026-12-10
+authors:
+  - milanochuang
+tags:
+  - 單機架構
+  - DNS
+  - HTTP
+  - SQL
+  - NoSQL
+  - Transaction
+  - ACID
+source: https://chatgpt.com/share/6b18f9fb-a7e4-83ee-a3e2-a0af1478e88e
+---
+
 # System Design Basics：主題整理
 
 > 根據 [共享對話](https://chatgpt.com/share/6b18f9fb-a7e4-83ee-a3e2-a0af1478e88e) 整理。內容涵蓋單一伺服器架構、DNS、SQL／NoSQL、分散式資料庫與交易。對話中的原始提問有英文及中文，以下統一以繁體中文整理，並保留主要範例、程式碼與結論。
+>
+> 來源連結可能失效或需要登入；本筆記已收錄對話中的重點內容、範例與結論，閱讀時不需依賴原始連結。
 
 ## 1. 單一伺服器架構的基礎
 
@@ -240,4 +259,3 @@ RDBMS（例如 MySQL、PostgreSQL、Oracle）把交易視為核心功能；NoSQL
 5. 大量、獨立、可分區、存取模式可預測的寫入工作負載，常適合分散式資料庫；跨多筆資料、要求全成或全敗的操作，通常需要明確交易設計。
 6. `BEGIN` 開始交易、`COMMIT` 提交、`ROLLBACK` 回滾；交易是一種資料庫能力，不只屬於銀行或 RDBMS。
 7. 設計時先理解需求與資料存取方式，再選最簡單且足以滿足需求的元件與資料庫。
-
