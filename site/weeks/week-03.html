@@ -1,0 +1,1795 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 3 週 · 快取</title>
+<link rel="stylesheet" href="../assets/macos.css">
+<style>
+  #entries { display:grid; gap:6px; padding:0; margin:12px 0; list-style:none }
+  #entries li { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; min-height:42px; border-radius:10px; background:var(--fill); overflow-wrap:anywhere }
+  #entries li:first-child { box-shadow:inset 0 0 0 2px var(--accent) }
+  #entries li.candidate { box-shadow:inset 0 0 0 2px var(--orange) }
+  #entries b { font:600 15px var(--mono) }
+  #entries span { flex:none; font-size:12px; color:var(--text-2) }
+  #lru-demo .lru-panels { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); gap:12px 24px }
+  #lru-demo progress { width:100%; accent-color:var(--accent); height:8px }
+  #lru-demo h4 { margin:0 }
+  #lru-feedback { margin:12px 0; font-size:15px }
+  #lru-evicted { color:var(--red); font-weight:600; margin:6px 0 }
+  #cache input { width:100%; min-width:0; padding:8px; border:1px solid var(--separator); border-radius:8px; color:inherit; background:var(--fill) }
+  #cache label { display:block; font-size:13px; margin-bottom:8px }
+  #lru-demo [hidden] { display:none }
+  #lru-demo .log { font-size:12px }
+  @media(max-width:500px) { #lru-demo { padding:14px } }
+  .slider-field + .slider-field, #speed-note, #budget-note { margin-top: 14px }
+  .section { overflow-wrap:anywhere }
+  .table-wrap table { min-width:480px }
+  summary { cursor:pointer; font-weight:600; padding:10px 0 }
+  #history { max-height:10em; overflow:auto; overflow-wrap:anywhere }
+  #budget small { display:block; font-size:12px; color:var(--text-2) }
+  #budget output { white-space:nowrap; margin-left:8px }
+  #budget .stat-row { grid-template-columns:repeat(auto-fit,minmax(175px,1fr)) }
+  #flow .diagram { padding:0; box-shadow:none; margin:12px 0 }
+  #flow svg { min-width:0; max-width:490px }
+  #flow .dg-box { stroke:var(--separator) }
+  #flow .dg-node.hl .dg-box { stroke:var(--accent) }
+  #flow .route.active .dg-box { stroke:var(--accent); fill:color-mix(in srgb,var(--accent) 10%,var(--card)); stroke-width:2 }
+  #flow .route.active .dg-edge { stroke:var(--accent); stroke-width:2 }
+  #flow .route.active .dg-label { fill:var(--accent); font-weight:700 }
+  #flow .stat-row { grid-template-columns:repeat(3,minmax(0,1fr)); margin-bottom:14px }
+  #flow .stat { padding:9px }
+  #flow .stat .v { font:600 15px var(--font) }
+  #flow .controls { margin:0 }
+  #flow progress { width:100%; height:6px; accent-color:var(--accent) }
+  #flow-caption { margin:8px 0 0; min-height:4.8em; font-size:14px }
+  @media(max-width:500px) {
+    #flow .card { padding:12px }
+    #flow .stat-row { gap:4px }
+    #flow .stat { padding:6px }
+  }
+  #lookup-map { padding:16px; margin-bottom:18px }
+  #lookup-map svg { min-width:0; max-width:900px; margin:12px auto }
+  #hit-layer { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin:10px 0 16px }
+  #hit-layer .btn { min-height:36px; padding:6px 12px; white-space:nowrap }
+  #hit-layer [aria-pressed="true"] { background:var(--accent); color:white }
+  #lookup-map .unused { opacity:.5 }
+  #lookup-map .life { stroke:var(--text-3); stroke-dasharray:4 5; opacity:.6 }
+  #lookup-map .request { stroke:var(--accent); stroke-width:1.8 }
+  #lookup-map .reply { stroke:var(--text-2); stroke-dasharray:5 3 }
+  #lookup-map .dg-label { stroke-width:5px; font-weight:500 }
+  #lookup-map .local { fill:var(--card-2); stroke:var(--separator) }
+  #lookup-map .legend { display:flex; justify-content:center; gap:16px; font-size:13px; color:var(--text-2) }
+  #lookup-map .legend span::before { content:""; display:inline-block; width:22px; border-top:2px solid var(--accent); vertical-align:middle; margin-right:6px }
+  #lookup-map .legend span + span::before { border-top:2px dashed var(--text-2) }
+  #lookup-map .compact .dg-text, #lookup-map .compact .dg-label { font-size:12px }
+  #lookup-map .compact .dg-sub { font-size:11px }
+  #lookup-explanation { padding:10px 12px; background:var(--card-2); border-radius:10px }
+  #lookup-map figcaption { color:var(--text); font-size:14px; text-align:left; line-height:1.6 }
+  @media (max-width:500px) { #lookup-map { padding:10px } }
+  #cache-placement :is(td,th):not(:first-child) { text-align:center }
+  .layer-key { display:flex; gap:6px 20px; flex-wrap:wrap; font-size:14px }
+  .layer-mark { font: bold 21px/1 var(--font); vertical-align:middle; color:var(--text-3) }
+  .layer-key > :first-child b, .layer-mark[aria-label="有使用"] { color:color-mix(in srgb,var(--green) 72%,var(--text)) }
+  .layer-key > :nth-child(2) b, .layer-mark[aria-label="視需求加入"] { color:color-mix(in srgb,var(--orange) 82%,var(--text)) }
+  .ring-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr)); gap:18px; align-items:center }
+  #ring-demo figure { margin:0; padding:0; box-shadow:none }
+  #ring-demo svg { min-width:0; max-width:400px }
+  #ring-demo h4 { margin:0 0 8px }
+  #ring-keys .btn { font:12px var(--mono); white-space:normal; overflow-wrap:anywhere; max-width:100% }
+  #ring-keys .btn::before { content:""; width:9px; height:9px; background:var(--owner); border-radius:50%; flex:none }
+  #ring-keys [aria-pressed="true"] { box-shadow:inset 0 0 0 2px var(--owner); background:color-mix(in srgb,var(--owner) 13%,var(--card)) }
+  #ring-demo figcaption, #ring-empty { color:var(--text-2); font-size:13px; margin:10px 0 0 }
+  #ring-form { display:flex; gap:6px; margin:12px 0 }
+  #ring-form input { min-width:0; flex:1; border:1px solid var(--separator); border-radius:8px; padding:8px; background:var(--fill); color:var(--text) }
+  #ring-status, #ring-delta { margin:12px 0; font-size:14px }
+  #ring-counts { display:grid; gap:6px; font-size:13px; font-variant-numeric:tabular-nums }
+  .ring-band { display:grid; grid-template-columns:46px 1fr; align-items:center }
+  .ring-band div { display:flex; border-radius:6px; overflow:hidden; text-align:center }
+  .ring-band div span { color:white; font-weight:700; text-shadow:0 1px 3px #0009; line-height:24px }
+  .ring-row { display:grid; grid-template-columns:40px 1fr 1.65fr; align-items:center; text-align:right; border-top:1px solid var(--separator); padding-top:5px }
+  .ring-row span:first-child { justify-self:start; text-align:center }
+  .ring-row + .ring-row span:first-child { width:24px; border:2px solid; border-radius:6px; font-weight:600 }
+  #ring-comparison { margin-top:16px }
+  #ring-comparison .stat-row { grid-template-columns:repeat(auto-fit,minmax(185px,1fr)) }
+  @media(max-width:500px) { #ring-demo { padding:12px } }
+  #lru-trace summary { padding:0 }
+  #lru-trace[open] summary { margin-bottom:12px }
+  #lru-trace .trace-data { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 14px }
+  #lru-trace .trace-data code { padding:6px 10px; border:1px solid var(--separator) }
+  #lru-trace .trace-data .selected { border-color:var(--accent) }
+  #lru-trace .diagram { margin:0 auto; padding:0; box-shadow:none }
+  #lru-trace svg { min-width:0; max-width:460px }
+  #lru-trace .trace-code { background:var(--card-2); padding:8px; border-radius:10px; margin:8px 0 }
+  #lru-trace .trace-code code { display:block; font-size:13px; line-height:1.6; white-space:pre-wrap; background:none; border:0; padding:3px 6px }
+  #lru-trace code.current { background:color-mix(in srgb,var(--accent) 15%,transparent); box-shadow:inset 3px 0 var(--accent) }
+  #trace-note { min-height:3.2em; font-size:14px }
+  @media(max-width:500px) { #lru-trace { padding:12px } }
+  #s8-1 h4 { color:var(--text); font-size:16px; margin:22px 0 8px }
+  #s8-1 strong { color:var(--text) }
+  .case-demo, .case-options > div { padding:16px; border-radius:12px; background:var(--card-2); margin:14px 0 }
+  #s8-1 .case-demo h4 { margin:0 0 12px }
+  #hot-bars { display:grid; gap:8px; margin:16px 0; font:13px var(--mono) }
+  #hot-bars > div { display:grid; grid-template-columns:18px 1fr 80px; gap:8px; align-items:center; text-align:right }
+  #hot-bars progress { width:100%; min-width:0; accent-color:var(--accent); height:15px }
+  .case-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr)); gap:12px; margin:12px 0 }
+  .case-options > div, .case-demo p { margin:0 }
+  .case-options p { margin:8px 0 0 }
+  @media(max-width:500px) { #s8-1 details > div { padding-left:16px } }
+  #s8-1 .case-result { margin-top:14px }
+  #s8-1 .case-result strong { display:block; font-size:17px; margin-bottom:5px }
+  #s8-1 .case-result span { display:block; margin:6px 0; color:var(--text); font-family:var(--mono) }
+  #s8-1 .case-options strong { display:block }
+  #fanout { border:1px solid var(--separator); box-shadow:none; margin:14px 0 }
+  #fanout > div { padding:0 14px 8px }
+  .pattern-pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr)); gap:12px; margin:16px 0 }
+  .pattern-pair .diagram { padding:12px; margin:0 }
+  .pattern-pair .diagram h4 { margin:0 0 10px; font-size:16px }
+  .pattern-pair .diagram svg { min-width:0; max-width:310px }
+  #ch10 pre { overflow:auto; padding:14px; background:var(--fill); border-radius:10px }
+  #ch10 code { overflow-wrap:anywhere }
+  #ch10 .diagram { padding:12px 4px }
+  #ch10 .diagram svg { min-width:0; max-width:390px }
+  #ch10 .diagram .dg-sub { font-size:14px }
+  #ch10 .diagram .dg-label { font-size:15px; font-weight:600 }
+  #ch10 .diagram .decision { fill:var(--fill); stroke:var(--separator) }
+</style>
+</head>
+<body data-week="week-03">
+<div class="week-layout">
+  <aside class="sidebar">
+    <h6>第 3 週 · 目錄</h6>
+    <nav aria-label="本週章節">
+      <a href="#ch1"><span class="dot" style="background:var(--blue)">1</span>什麼時候需要快取？</a>
+      <a class="sub" href="#reuse">一千次掃碼能省多少？</a>
+      <a class="sub" href="#flow">命中與未命中</a>
+      <a class="sub" href="#load">延遲損益平衡點</a>
+      <a class="sub" href="#budget">資料庫容量預算</a>
+      <a href="#ch2"><span class="dot" style="background:var(--blue)">2</span>哪些資料值得快取？</a>
+      <a href="#ch3"><span class="dot" style="background:var(--indigo)">3</span>快取放在哪裡？</a>
+      <a class="sub" href="#cache-placement">需要所有快取層嗎？</a>
+      <a href="#ch4"><span class="dot" style="background:var(--orange)">4</span>讀寫策略</a>
+      <a class="sub" href="#s4-1">讀取時誰負責回填？</a>
+      <a class="sub" href="#s4-2">寫入成功代表什麼？</a>
+      <a class="sub" href="#s4-3">四種策略怎麼搭配？</a>
+      <a href="#ch5"><span class="dot" style="background:var(--red)">5</span>過期與失效</a>
+      <a href="#ch6"><span class="dot" style="background:var(--orange)">6</span>淘汰策略與 LRU</a>
+      <a class="sub" href="#s6-1">讀寫一次，順序怎麼變？</a>
+      <a class="sub" href="#s6-2">比較 LRU、LFU、FIFO 與 ARC</a>
+      <a href="#ch7"><span class="dot" style="background:var(--indigo)">7</span>多台快取伺服器如何分配資料？</a>
+      <a class="sub" href="#hash-ring">一致性雜湊環</a>
+      <a href="#ch8"><span class="dot" style="background:var(--red)">8</span>快取出問題時怎麼辦？</a>
+      <a class="sub" href="#s8-1">從症狀找原因</a>
+      <a href="#ch9"><span class="dot" style="background:var(--blue)">9</span>監控與成效</a>
+      <a href="#ch10"><span class="dot" style="background:var(--green)">10</span>三個設計案例</a>
+      <a class="sub" href="#s10-1">YouTube：一支影片突然爆紅</a>
+      <a class="sub" href="#s10-2">QR Code 轉址</a>
+      <a class="sub" href="#s10-3">Airbnb 類型的訂房服務</a>
+      <a href="#ch11"><span class="dot" style="background:var(--indigo)">11</span>面試七步驟</a>
+      <a class="sub" href="#s11-1">七步回答法</a>
+      <a class="sub" href="#s11-2">一分鐘示範回答</a>
+      <a href="#ch12"><span class="dot" style="background:var(--purple)">12</span>結論與測驗</a>
+    </nav>
+    <div class="progress-box"><span data-progress-text>已讀 0 / 12 章</span><div class="progress-bar"><i></i></div></div>
+  </aside>
+  <main class="main">
+    <header class="hero reveal">
+      <div class="eyebrow">第 3 週</div>
+      <h1>快取（Caching）</h1>
+      <p>一千人掃同一張活動海報，和一千人各掃一張票券，快取能省下的查詢一樣多嗎？</p>
+      <div class="card key-card">
+        <div class="card-head"><h4>⭐️ 本週重點</h4><a href="#ch12" class="hint">完整結論與測驗 ↓</a></div>
+        <ol>
+          <li>重複讀取越多，快取越有機會省下回源成本。</li>
+          <li>存活時間（TTL）決定何時過期，淘汰策略決定空間不足時移除誰。</li>
+          <li>訂房與付款要核對最新狀態，命中率無法反映資料是否正確。</li>
+        </ol>
+      </div>
+    <div class="tag-row"><span class="tag">Cache-aside</span><span class="tag">Redis</span><span class="tag">CDN</span><span class="tag">TTL</span><span class="tag">LRU</span></div>
+    </header>
+    <section class="chapter" id="ch1">
+      <h2><span class="num" style="background:var(--blue)">1</span>什麼時候需要快取？</h2>
+      <p class="lead">快取把查過的結果留給下一次使用。當重複讀取造成瓶頸，而且結果可以安全重用，就值得試試看。</p>
+      <div class="section reveal" id="reuse">
+        <h3>先問三個問題</h3>
+        <p><b>哪裡慢？</b>　先量尖峰時的回應時間和資料庫負載。如果大部分時間都在等寫入，快取讀取結果幫助有限。</p>
+        <p><b>結果能用幾次？</b>　同一張海報的轉址網址可以重複使用。每張票券只驗一次，查過的結果就很難再派上用場。</p>
+        <p><b>讀到舊資料會怎樣？</b>　活動介紹晚幾秒更新也許沒關係。驗票時卻要在同一筆交易中確認票券狀態並完成核銷，避免重複入場。</p>
+        <div class="card">
+          <div class="card-head"><h4>一千次掃碼能省多少？</h4></div>
+          <p>把滑桿從一張海報拉到一千張不同的票券，看看還有多少次查詢可以省下。</p>
+          <div class="slider-field">
+            <label for="distinct">不同的代碼數 <output id="codes" for="distinct"></output></label>
+            <input id="distinct" type="range" min="1" max="1000" value="1">
+          </div>
+          <div class="stat-row" aria-live="polite">
+            <div class="stat"><div class="k">不用快取</div><div class="v">1,000 次</div></div>
+            <div class="stat"><div class="k">使用快取後查資料庫</div><div class="v" id="reads"></div></div>
+            <div class="stat good"><div class="k">省下的查詢</div><div class="v" id="saved"></div></div>
+          </div>
+          <p style="margin-top:14px">假設快取一開始是空的，掃碼依序完成，每個代碼第一次查詢後就存入快取，期間沒有更新、過期或淘汰。這裡只計算讀取次數。</p>
+        </div>
+      </div>
+      <div class="section reveal" id="flow">
+        <h3>旁路快取（Cache-aside）</h3>
+        <p>掃描海報上的 QR Code 後，掃碼服務要找出活動網址。它先問 Redis 有沒有副本，只有找不到時，才會自己去查資料庫。</p>
+        <div class="card">
+          <div class="card-head"><h4>同一張海報，為什麼會連到舊網址？</h4></div>
+          <figure class="diagram">
+            <svg viewBox="0 0 340 282" role="img" aria-labelledby="path-title path-desc">
+              <title id="path-title">掃碼服務如何取得活動網址</title>
+              <desc id="path-desc">先查 Redis。左邊是未命中，掃碼服務查資料庫並回填 Redis。右邊是命中，直接用副本。兩條路都會回傳網址給訪客。</desc>
+              <defs><marker id="arrow" orient="auto" markerWidth="7" markerHeight="7" refX="6" refY="3"><path d="M0 0L6 3L0 6Z" class="dg-arrow"/></marker></defs>
+              <g class="dg-node hl" data-k="lookup">
+                <rect class="dg-box" x="51" y="4" width="238" height="45" rx="10"/>
+                <text class="dg-text" x="170" y="18">掃碼服務先查 Redis</text>
+                <text class="dg-sub" x="170" y="36">有這張海報的網址嗎？</text>
+              </g>
+              <g class="dg-node route" data-k="miss" id="miss-route">
+                <path class="dg-edge" d="M115 49V62H82V99" marker-end="url(#arrow)"/>
+                <text class="dg-label" x="82" y="79">沒有 · 未命中</text>
+                <rect class="dg-box" x="4" y="101" width="156" height="43" rx="9"/>
+                <text class="dg-text" x="82" y="122">服務查資料庫</text>
+                <path class="dg-edge" d="M82 144V164" marker-end="url(#arrow)"/>
+                <rect class="dg-box" x="4" y="166" width="156" height="43" rx="9"/>
+                <text class="dg-text" x="82" y="187">把網址存入 Redis</text>
+                <path class="dg-edge" d="M82 209V222H115V240" marker-end="url(#arrow)"/>
+              </g>
+              <g class="dg-node route" data-k="hit" id="hit-route">
+                <path class="dg-edge" d="M225 49V62H258V99" marker-end="url(#arrow)"/>
+                <text class="dg-label" x="258" y="79">有 · 命中</text>
+                <rect class="dg-box" x="180" y="101" width="156" height="43" rx="9"/>
+                <text class="dg-text" x="258" y="122">直接用快取的網址</text>
+                <path class="dg-edge" d="M258 144V222H225V240" marker-end="url(#arrow)"/>
+                <text class="dg-label" x="258" y="187">不查資料庫</text>
+              </g>
+              <g class="dg-node hl" data-k="visitor">
+                <rect class="dg-box" x="51" y="242" width="238" height="36" rx="10"/>
+                <text class="dg-text" id="destination" x="170" y="260">回傳網址給訪客</text>
+              </g>
+            </svg>
+          </figure>
+          <div class="stat-row">
+            <div class="stat"><div class="k">Redis 副本</div><div class="v" id="copy"></div></div>
+            <div class="stat"><div class="k">資料庫原始值</div><div class="v" id="origin"></div></div>
+            <div class="stat"><div class="k">累計查資料庫</div><div class="v" id="db-reads"></div></div>
+          </div>
+          <div class="controls">
+            <button type="button" class="btn primary" id="next-flow">下一步 →</button>
+            <strong id="flow-step"></strong>
+          </div>
+          <progress id="flow-progress" aria-label="示範進度"></progress>
+          <p id="flow-caption" role="status" aria-atomic="true"></p>
+        </div>
+      </div>
+      <div class="section reveal" id="load">
+        <h3>命中率多高才會比較快？</h3>
+        <div class="card">
+          <div class="card-head"><h4>為什麼命中率會低於 100%？</h4></div>
+          <p>即使 Redis 運作正常，第一次查詢新代碼、快取剛啟動、資料到期、容量不足而淘汰資料，或更新後主動刪除副本，都可能讓下一次查詢找不到資料。</p>
+          <p><strong>命中率 = 命中次數 ÷ 快取查詢總次數 × 100%</strong></p>
+          <p>回顧前面的示範。六個步驟中，只有四次掃碼會查詢 Redis。主辦方改址和系統刪除副本都不算一次讀取。</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>掃碼次序</th><th>查詢時的 Redis</th><th>結果</th><th>訪客前往</th></tr></thead>
+              <tbody>
+              <tr><td>第一次</td><td>空</td><td>未命中</td><td>網址 A</td></tr>
+              <tr><td>第二次</td><td>網址 A</td><td>命中</td><td>網址 A</td></tr>
+              <tr><td>第三次（改址後）</td><td>網址 A</td><td>命中舊資料</td><td>網址 A</td></tr>
+              <tr><td>第四次（清除後）</td><td>空</td><td>未命中</td><td>網址 B</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p><strong>四次查詢中有兩次命中，命中率為 2 ÷ 4 = 50%。</strong> 第三次掃碼時，資料庫已改成 B，Redis 仍回傳 A。這次算命中，訪客卻去了舊網址。所以還要另外追蹤資料是否過期。</p>
+          <p>如果只掃同一張海報，從空快取開始依序掃碼，期間沒有更新、過期或淘汰，就只有第一次未命中。掃 10 次會命中 9 次（90%），掃 1,000 次會命中 999 次（99.9%）。若只統計快取已有資料之後的查詢，命中率也可能達到 100%。</p>
+        </div>
+        <h4>命中率和延遲的關係</h4>
+        <p>沒有通用的每秒查詢數（QPS）門檻。先量尖峰時的重複讀取比例、回應時間和資料庫負載，再用實測值回答兩個問題：平均會快多少？資料庫能否承受剩下的查詢？</p>
+        <p>假設每次都先查快取，未命中才查一次資料庫。用 H 表示命中率，先忽略回填、排隊和重試時間。</p>
+        <p><strong>平均耗時 = 快取延遲 + (1 − H) × 資料庫延遲</strong></p>
+        <p>要比直接查資料庫快，命中率必須大於「快取延遲 ÷ 資料庫延遲」。查快取花 1 ms、查資料庫花 20 ms 時，剛好 5% 只能打平。命中率 90% 時，平均耗時為 1 + 0.1 × 20 = 3 ms，比原本少 85%。</p>
+        <div class="card">
+          <div class="card-head"><h4>延遲損益平衡點</h4><button type="button" class="btn ghost" id="reset-model">重設兩組試算</button></div>
+          <div class="slider-field">
+            <label for="cache-ms">快取延遲<output id="cache-ms-out" for="cache-ms"></output></label>
+            <input id="cache-ms" type="range" min="1" max="20" step="1" value="1">
+          </div>
+          <div class="slider-field">
+            <label for="db-ms">資料庫延遲<output id="db-ms-out" for="db-ms"></output></label>
+            <input id="db-ms" type="range" min="1" max="100" step="1" value="20">
+          </div>
+          <div class="slider-field">
+            <label for="rate">命中率（兩組試算共用）<output id="rate-out" for="rate"></output></label>
+            <input id="rate" type="range" min="0" max="100" step="1" value="90">
+          </div>
+          <div class="stat-row">
+            <div class="stat"><div class="k">損益平衡命中率</div><div class="v" id="threshold"></div></div>
+            <div class="stat"><div class="k">平均耗時</div><div class="v" id="result"></div></div>
+            <div class="stat"><div class="k">相較直接查資料庫</div><div class="v" id="saving"></div></div>
+          </div>
+          <p id="speed-note" aria-live="polite"></p>
+        </div>
+      </div>
+      <div class="section reveal" id="budget">
+        <h3>資料庫容量需要多少命中率？</h3>
+        <p>快取未命中（cache miss）時，應用程式會改向資料庫讀取資料。這個動作叫做<strong>回源查詢（Fallback to the Database）</strong>，簡稱「回源」。</p>
+        <p lang="en"><em>On a cache miss, the application falls back to the database, retrieves the data, and populates the cache.</em></p>
+        <p><strong>資料庫允許的讀取量（Database read budget）</strong>，也叫「回源預算」，是我們規劃每秒最多讓多少次讀取到達資料庫。</p>
+        <p>做容量規劃（capacity planning）時，先用負載測試（load testing）找出資料庫在符合延遲目標（latency target）時能持續處理的讀取量，單位是每秒查詢數（queries per second，QPS）。</p>
+        <p><strong>資料庫允許的讀取量 = 可持續讀取量 × 目標使用比例</strong></p>
+        <p>假設資料庫能持續處理 2,000 QPS。我們想預留 30% 的容量（headroom）應付突發流量，也就是每秒留出 600 次查詢的空間。因此，平常只規劃使用 70% 的讀取容量，即 <strong>2,000 × 70% = 1,400 QPS</strong>。這裡的 70% 指讀取容量的使用比例，與 CPU 使用率不同。</p>
+        <p><strong>最低命中率 = max(0, 1 − 資料庫允許的讀取量 ÷ 尖峰讀取量)</strong></p>
+        <p>尖峰時每秒有 10,000 次讀取。假設每次未命中只查一次資料庫，且這條讀取路徑可使用全部 1,400 QPS，快取每秒至少要接住 10,000 − 1,400 = 8,600 次讀取。最低命中率就是 <strong>8,600 ÷ 10,000 = 86%</strong>。若有其他查詢共用這份容量，先從 1,400 QPS 扣除它們的用量，再計算最低命中率。</p>
+        <div class="card">
+          <div class="slider-field">
+            <label for="traffic"><span>尖峰讀取量<small lang="en">Peak read QPS</small></span><output id="traffic-out" for="traffic"></output></label>
+            <input id="traffic" type="range" min="1000" max="30000" step="500" value="10000">
+          </div>
+          <div class="slider-field">
+            <label for="db-limit"><span>可持續讀取量<small lang="en">Sustainable database read throughput</small></span><output id="db-limit-out" for="db-limit"></output></label>
+            <input id="db-limit" type="range" min="500" max="10000" step="500" value="2000">
+          </div>
+          <div class="slider-field">
+            <label for="target"><span>目標使用比例<small lang="en">Target utilization</small></span><output id="target-out" for="target"></output></label>
+            <input id="target" type="range" min="10" max="100" step="5" value="70">
+          </div>
+          <div class="slider-field">
+            <label for="budget-rate"><span>命中率（與上方同步）<small lang="en">Cache hit rate</small></span><output id="budget-rate-out" for="budget-rate"></output></label>
+            <input id="budget-rate" type="range" min="0" max="100" step="1" value="90">
+          </div>
+          <div class="stat-row">
+            <div class="stat"><div class="k"><span>資料庫允許的讀取量<small lang="en">Database read budget</small></span></div><div class="v" id="allowance"></div></div>
+            <div class="stat"><div class="k"><span>最低命中率<small lang="en">Minimum required hit rate</small></span></div><div class="v" id="required"></div></div>
+            <div class="stat"><div class="k"><span>實際每秒回源<small lang="en">Database read QPS</small></span></div><div class="v" id="misses"></div></div>
+          </div>
+          <p id="budget-note" aria-live="polite"></p>
+        </div>
+        <div class="card inset">
+          <div class="card-head"><h4>設計審查（Design review）時可以這樣說</h4></div>
+          <p lang="en" id="capacity-review"></p>
+        </div>
+        <p>試著把上方的命中率調到 80%，其他設定維持預設值。此時平均延遲只有 5 ms，但每秒仍有 2,000 次回源，超出預算 600 次。若實測命中率無法達標，可以改善慢查詢、增加讀取容量，或找出更常重用的資料。最後還要驗證 p95 延遲、資料新鮮度與維運成本。</p>
+      </div>
+      <label class="done-check"><input type="checkbox" name="ch1"> 我讀完第 1 章了</label>
+    </section>
+    <section class="chapter" id="ch2">
+      <h2><span class="num" style="background:var(--blue)">2</span>哪些資料值得快取？</h2>
+      <p class="lead">先從一個請求拆出可以共用的部分。以訂房頁為例，旅客看到同一間房的照片，卻可能有不同的會員折扣、付款進度和入住日期。</p>
+      <div class="section reveal" id="s2-1">
+        <h3>先決定資料的使用範圍</h3>
+        <div class="table-wrap"><table>
+          <thead><tr><th>資料</th><th>重用方式</th><th>更新與正確性</th></tr></thead>
+          <tbody>
+            <tr><td>房源照片、介紹</td><td>同一房源的訪客共用，讀多寫少</td><td>圖片改版就換網址，介紹修改後清除舊副本</td></tr>
+            <tr><td>搜尋結果</td><td>相同地點、日期、人數和篩選條件才共用</td><td>短時間內可重用，確認訂房時重新驗證</td></tr>
+            <tr><td>會員折扣</td><td>依身分與方案分開，先做權限檢查</td><td>算出最後金額時重新計價</td></tr>
+            <tr><td>訂房、付款狀態</td><td>用訂單系統判斷是否完成</td><td>舊副本不能作為扣款或保留房間的依據</td></tr>
+          </tbody>
+        </table></div>
+        <p><strong>清空快取之後，資料還在嗎？</strong> 房源介紹可以從資料庫重讀，排行榜可以從事件紀錄重算。若尚未入帳的付款只存在快取，清空時就會遺失。這種資料需要可靠的持久化機制。</p>
+      </div>
+      <div class="section reveal" id="s2-2">
+        <h3>快取鍵要能辨認同一份結果</h3>
+        <p>假設租戶 A 和 B 都有編號 42 的房源。只用 listing:42 會把兩筆資料混在一起。若介紹有不同語言版本，可用 listing:A:42:zh-TW 表示 A 的繁體中文介紹。先驗證使用者能否讀取該房源，再取出對應內容。</p>
+        <p>搜尋結果還要考慮日期、人數、幣別和頁碼。先把相同條件排成固定順序，排除不影響結果的追蹤參數。漏掉會影響結果的條件可能回傳錯誤資料，多放每次都不同的請求編號則幾乎不會命中。</p>
+        <div class="card"><p><strong>練習：</strong> 兩位會員看同一間房，一位有九折，另一位沒有。可以共用整份頁面嗎？</p>
+        <details><summary>查看解析</summary><p> 可以共用房源介紹與照片。把會員折扣分開計算，避免把第一位旅客的價格顯示給第二位。若個人資料幾乎不會重複讀取，就直接查詢。</p></details></div>
+      </div>
+      <label class="done-check"><input type="checkbox" name="ch2"> 我讀完第 2 章了</label>
+    </section>
+    <section class="chapter" id="ch3">
+      <h2><span class="num" style="background:var(--indigo)">3</span>快取放在哪裡？</h2>
+      <p class="lead">沿著一次讀取往回找，看看哪一段最費時。縮短跨洲傳輸、減少服務間往返、減輕資料庫負載，適合的位置各有不同。</p>
+      <div class="section reveal" id="s3-1">
+        <h3>四個位置的取捨</h3>
+        <p>CDN 在許多地區設有邊緣伺服器。瀏覽器向商店的網址發出請求，CDN 會把請求導向合適的節點。這個節點能直接回應，也能代替瀏覽器向來源站取得內容。</p>
+        <p>假設一家商店的來源站（Origin）在東京，兩位台北訪客先後開啟同一份公開商品介紹。商店已設定讓這個網址透過內容傳遞網路（CDN）提供服務。兩人的瀏覽器都沒有副本，請求都送到同一個台北邊緣節點（Edge server）。</p>
+        <p>先看「全部未命中」，再選「CDN」，比較兩位訪客的請求。每一欄代表一個參與者，時間由上往下讀。</p>
+        <figure class="diagram" id="lookup-map">
+          <strong id="lookup-prompt">在哪一層找到資料？</strong>
+          <div id="hit-layer" role="group" aria-labelledby="lookup-prompt">
+            <button type="button" class="btn">用戶端</button>
+            <button type="button" class="btn">CDN</button>
+            <button type="button" class="btn">應用程式內快取</button>
+            <button type="button" class="btn">Redis</button>
+            <button type="button" class="btn">全部未命中（查資料庫）</button>
+          </div>
+          <div class="legend"><span>請求 Request</span><span>回應 Response</span></div>
+          <svg id="request-sequence" role="img" aria-labelledby="lookup-title lookup-desc">
+            <title id="lookup-title">讀取商品頁的請求與回應</title>
+            <desc id="lookup-desc"></desc>
+            <defs>
+              <marker id="seq-request" orient="auto" markerWidth="6" markerHeight="6" refX="6" refY="3"><path d="M0 0L6 3L0 6Z" fill="var(--accent)"/></marker>
+              <marker id="seq-reply" orient="auto" markerWidth="6" markerHeight="6" refX="6" refY="3"><path d="M0 0L6 3L0 6Z" class="dg-arrow"/></marker>
+            </defs>
+            <g id="sequence-body"></g>
+          </svg>
+          <figcaption id="lookup-explanation" aria-live="polite"></figcaption>
+        </figure>
+        <p>本例的來源站回傳 Cache-Control: public, max-age=60，允許瀏覽器和 CDN 快取這份公開內容。假設第二位訪客在 10 秒後抵達，台北節點仍有有效副本，就能直接回應。若請求被分到另一個沒有副本的節點，仍可能需要回源。</p>
+        <p>應用程式內快取（In-process cache）位於來源站的應用程式記憶體中，每個行程（process）各有一份。若這層未命中，應用程式會先查 Redis。Redis 找不到資料時，由應用程式再查資料庫。實際架構可依需求選用其中幾層。</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>位置</th><th>能省下什麼</th><th>適用資料</th><th>主要代價</th></tr></thead>
+          <tbody>
+            <tr><td>用戶端（Client）</td><td>整次網路請求</td><td>最近播放資訊、縮圖</td><td>難以立即清除離線裝置的副本，登出時要隔離帳號</td></tr>
+            <tr><td>內容傳遞網路（CDN）</td><td>到遠端來源站的網路往返和頻寬</td><td>公開圖片、腳本、影片片段</td><td>多個邊緣節點可能同時持有舊版，私有內容需要存取控制</td></tr>
+            <tr><td>應用程式內快取（In-process）</td><td>到共用快取的網路往返</td><td>小型熱門設定、常用代碼</td><td>每個行程各占記憶體，重啟後要重新載入，更新時間可能不同</td></tr>
+            <tr><td>共用快取（Redis）</td><td>多台伺服器重複查資料庫</td><td>轉址對照、影片資訊、熱門房源</td><td>多一次網路查詢，要處理容量、逾時和分片負載</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <div class="section reveal" id="cache-placement">
+        <h3>我們需要所有快取層嗎？</h3>
+        <p lang="en"><strong>Do We Need All Four Caching Layers?</strong></p>
+        <p>不一定。先找出最慢或負載最高的環節，再選能省下那段工作的快取層。若目前的延遲和成本都符合目標，也可以先不加快取。</p>
+        <p>討論架構中的一層時，用「快取層（cache layer）」。討論快取該放在哪裡時，用「快取配置（cache placement）」。同時使用多層快取稱為 multi-layer caching。</p>
+        <p><span class="layer-key"><span><b aria-hidden="true" class="layer-mark">✓</b> 有使用</span><span><b aria-hidden="true" class="layer-mark">○</b> 視需求加入</span><span><b aria-hidden="true" class="layer-mark">—</b> 未使用</span></span></p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>系統情境</th><th>用戶端</th><th>CDN</th><th>應用程式內</th><th>Redis</th></tr></thead>
+          <tbody>
+            <tr><td>低流量內部管理系統</td><td><span class="layer-mark" role="img" aria-label="未使用" title="未使用">—</span></td><td><span class="layer-mark" role="img" aria-label="未使用" title="未使用">—</span></td><td><span class="layer-mark" role="img" aria-label="未使用" title="未使用">—</span></td><td><span class="layer-mark" role="img" aria-label="未使用" title="未使用">—</span></td></tr>
+            <tr><td>公開靜態網站</td><td><span class="layer-mark" role="img" aria-label="有使用" title="有使用">✓</span></td><td><span class="layer-mark" role="img" aria-label="有使用" title="有使用">✓</span></td><td><span class="layer-mark" role="img" aria-label="未使用" title="未使用">—</span></td><td><span class="layer-mark" role="img" aria-label="未使用" title="未使用">—</span></td></tr>
+            <tr><td>QR Code 轉址服務</td><td><span class="layer-mark" role="img" aria-label="未使用" title="未使用">—</span></td><td><span class="layer-mark" role="img" aria-label="未使用" title="未使用">—</span></td><td><span class="layer-mark" role="img" aria-label="視需求加入" title="視需求加入">○</span></td><td><span class="layer-mark" role="img" aria-label="有使用" title="有使用">✓</span></td></tr>
+            <tr><td>商品目錄</td><td><span class="layer-mark" role="img" aria-label="有使用" title="有使用">✓</span></td><td><span class="layer-mark" role="img" aria-label="有使用" title="有使用">✓</span></td><td><span class="layer-mark" role="img" aria-label="視需求加入" title="視需求加入">○</span></td><td><span class="layer-mark" role="img" aria-label="有使用" title="有使用">✓</span></td></tr>
+            <tr><td>大型影音平台</td><td><span class="layer-mark" role="img" aria-label="有使用" title="有使用">✓</span></td><td><span class="layer-mark" role="img" aria-label="有使用" title="有使用">✓</span></td><td><span class="layer-mark" role="img" aria-label="有使用" title="有使用">✓</span></td><td><span class="layer-mark" role="img" aria-label="有使用" title="有使用">✓</span></td></tr>
+          </tbody>
+        </table></div>
+        <p>同一個影音平台可以用到四層，但每個請求走的路徑不同。例如縮圖由用戶端或 CDN 提供，影片介紹從 Redis 取得，服務本身的熱門設定則放在應用程式的記憶體裡。</p>
+        <div class="card">
+          <div class="card-head"><h4>從瓶頸選擇快取層</h4></div>
+          <p>先想想哪一層能省下這段工作，再展開情境對照答案。</p>
+          <details>
+            <summary>同一位使用者反覆下載同一張圖</summary>
+            <p><strong>用戶端快取（Client-side cache）</strong>　讓瀏覽器重用仍有效的圖片，觀察重複開啟頁面時的下載量。</p>
+          </details>
+          <details>
+            <summary>海外使用者下載公開圖片很慢</summary>
+            <p><strong>內容傳遞網路（CDN）</strong>　讓鄰近的邊緣節點提供圖片，比較各地區的下載延遲和來源站頻寬。</p>
+          </details>
+          <details>
+            <summary>多台服務反覆執行相同的資料庫查詢</summary>
+            <p><strong>共用快取（Redis）</strong>　讓服務共用查詢結果，確認資料庫每秒查詢數與回應時間是否下降。</p>
+          </details>
+          <details>
+            <summary>Redis 命中率很高，但熱門鍵的網路往返仍拖慢請求</summary>
+            <p><strong>應用程式內快取（In-process cache）</strong>　在各台服務短暫保存熱門資料，量測 Redis 流量和請求延遲，也要確認更新後各台副本能及時失效。</p>
+          </details>
+        </div>
+      </div>
+      <div class="section reveal" id="s3-2">
+        <h3>多一層能省多少？</h3>
+        <p>每秒 10,000 次讀取，應用程式內快取先接住 80%，剩下 2,000 次才查 Redis。若 Redis 在這 2,000 次裡命中 90%，最後每秒只剩 200 次查資料庫。整體命中率為 98%，兩層的命中率分母不同。</p>
+        <p>多一層也多一份更新責任。若 Redis 已刪掉舊網址，應用程式內的快取仍保留 30 秒，這台伺服器就可能繼續回傳舊值。先量測共用快取的延遲與負載，再決定是否值得加本機副本。</p>
+        <div class="card"><p><strong>練習：</strong> 海外訪客下載公開縮圖很慢，資料庫負載卻很低。優先在哪一層做快取？</p>
+        <details><summary>查看解析</summary><p> 先看 CDN 邊緣節點的命中率與傳輸時間。讓縮圖從鄰近節點送出，才能縮短跨區傳輸。增加資料庫前的 Redis 容量無法縮短圖片到訪客的距離。</p></details></div>
+        <div class="card">
+          <div class="card-head"><h4>每秒一萬次讀取，最後有幾次查資料庫？</h4></div>
+          <div class="slider-field"><label for="local-hit">應用程式內快取命中率<output id="local-hit-value" for="local-hit"></output></label><input type="range" min="0" max="100" id="local-hit" value="80"></div>
+          <div class="slider-field"><label for="shared-hit">Redis 命中率<output id="shared-hit-value" for="shared-hit"></output></label><input type="range" min="0" max="100" id="shared-hit" value="90"></div>
+          <div class="stat" style="margin-top:14px" aria-live="polite" id="layers"></div>
+        </div>
+      </div>
+      <label class="done-check"><input type="checkbox" name="ch3"> 我讀完第 3 章了</label>
+    </section>
+    <section class="chapter" id="ch4">
+      <h2><span class="num" style="background:var(--orange)">4</span>讀寫策略怎麼選？</h2>
+      <p class="lead">讀取時要決定由誰處理未命中。寫入時則要決定，哪一步完成後才可以向使用者回報成功。</p>
+      <div class="section reveal" id="s4-1">
+        <h3>讀取時誰負責回填？</h3>
+        <p>假設小美打開影片頁，快取裡找不到影片標題。兩種做法最後都能拿到標題，差別在於誰去查資料庫、把標題存回快取。</p>
+        <div class="pattern-pair">
+          <figure class="diagram"><h4>Cache-aside · 旁路快取</h4>
+            <svg viewBox="0 0 250 218" role="img"><title>Cache-aside 的處理順序</title><desc>應用程式查快取，未命中，應用程式查資料庫，應用程式回填快取，應用程式顯示標題。</desc>
+              <g class="dg-node" data-k="Cache-aside-0"><rect class="dg-box" x="4" y="3" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="22">應用程式查快取，未命中</text></g>
+              <path class="dg-edge" d="M125 41v12"/><path class="dg-arrow" d="M125 61l-5 -8h10Z"/>
+              <g class="dg-node hl" data-k="Cache-aside-1"><rect class="dg-box" x="4" y="61" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="80">應用程式查資料庫</text></g>
+              <path class="dg-edge" d="M125 99v12"/><path class="dg-arrow" d="M125 119l-5 -8h10Z"/>
+              <g class="dg-node hl" data-k="Cache-aside-2"><rect class="dg-box" x="4" y="119" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="138">應用程式回填快取</text></g>
+              <path class="dg-edge" d="M125 157v12"/><path class="dg-arrow" d="M125 177l-5 -8h10Z"/>
+              <g class="dg-node" data-k="Cache-aside-3"><rect class="dg-box" x="4" y="177" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="196">應用程式顯示標題</text></g>
+            </svg>
+          </figure>
+          <figure class="diagram"><h4>Read-through · 穿透式讀取</h4>
+            <svg viewBox="0 0 250 218" role="img"><title>Read-through 的處理順序</title><desc>應用程式查快取，未命中，快取層查資料庫，快取層保存並回傳標題，應用程式顯示標題。</desc>
+              <g class="dg-node" data-k="Read-through-0"><rect class="dg-box" x="4" y="3" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="22">應用程式查快取，未命中</text></g>
+              <path class="dg-edge" d="M125 41v12"/><path class="dg-arrow" d="M125 61l-5 -8h10Z"/>
+              <g class="dg-node hl" data-k="Read-through-1"><rect class="dg-box" x="4" y="61" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="80">快取層查資料庫</text></g>
+              <path class="dg-edge" d="M125 99v12"/><path class="dg-arrow" d="M125 119l-5 -8h10Z"/>
+              <g class="dg-node hl" data-k="Read-through-2"><rect class="dg-box" x="4" y="119" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="138">快取層保存並回傳標題</text></g>
+              <path class="dg-edge" d="M125 157v12"/><path class="dg-arrow" d="M125 177l-5 -8h10Z"/>
+              <g class="dg-node" data-k="Read-through-3"><rect class="dg-box" x="4" y="177" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="196">應用程式顯示標題</text></g>
+            </svg>
+          </figure>
+        </div>
+        <p><strong>旁路快取（Cache-aside）</strong> 由應用程式查 Redis。命中就回傳，未命中時查資料庫、設定存活時間（TTL）並回填。好處是能針對不同資料選擇是否存入，也能在回填失敗時直接回傳已查到的結果。代價是每個讀取入口都要遵守相同規則。</p>
+        <p><strong>穿透式讀取（Read-through）</strong> 由快取層提供統一的讀取介面。呼叫端只要求一個鍵，由快取層在未命中時載入資料。以 CDN 為例，邊緣節點沒有圖片時可向來源站取得並保存。若載入失敗，需要事先定義逾時與備援行為。</p>
+      </div>
+      <div class="section reveal" id="s4-2">
+        <h3>寫入成功代表什麼？</h3>
+        <p>假設應用程式要把影片的觀看次數加一。兩種做法都把更新交給快取層。請看「回報成功」出現在資料庫寫入之前還是之後。</p>
+        <div class="pattern-pair">
+          <figure class="diagram"><h4>Write-through · 同步寫入</h4>
+            <svg viewBox="0 0 250 218" role="img"><title>Write-through 的處理順序</title><desc>快取層收到更新，快取層寫入資料庫，資料庫確認寫入完成，快取層向應用程式回報成功。</desc>
+              <g class="dg-node" data-k="Write-through-0"><rect class="dg-box" x="4" y="3" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="22">快取層收到更新</text></g>
+              <path class="dg-edge" d="M125 41v12"/><path class="dg-arrow" d="M125 61l-5 -8h10Z"/>
+              <g class="dg-node" data-k="Write-through-1"><rect class="dg-box" x="4" y="61" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="80">快取層寫入資料庫</text></g>
+              <path class="dg-edge" d="M125 99v12"/><path class="dg-arrow" d="M125 119l-5 -8h10Z"/>
+              <g class="dg-node" data-k="Write-through-2"><rect class="dg-box" x="4" y="119" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="138">資料庫確認寫入完成</text></g>
+              <path class="dg-edge" d="M125 157v12"/><path class="dg-arrow" d="M125 177l-5 -8h10Z"/>
+              <g class="dg-node hl" data-k="Write-through-3"><rect class="dg-box" x="4" y="177" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="196">快取層向應用程式回報成功</text></g>
+            </svg>
+          </figure>
+          <figure class="diagram"><h4>Write-behind · 延後寫入</h4>
+            <svg viewBox="0 0 250 218" role="img"><title>Write-behind 的處理順序</title><desc>快取層收到更新，快取層暫存待寫入的變更，快取層向應用程式回報成功，背景工作稍後寫入資料庫。</desc>
+              <g class="dg-node" data-k="Write-behind-0"><rect class="dg-box" x="4" y="3" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="22">快取層收到更新</text></g>
+              <path class="dg-edge" d="M125 41v12"/><path class="dg-arrow" d="M125 61l-5 -8h10Z"/>
+              <g class="dg-node" data-k="Write-behind-1"><rect class="dg-box" x="4" y="61" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="80">快取層暫存待寫入的變更</text></g>
+              <path class="dg-edge" d="M125 99v12"/><path class="dg-arrow" d="M125 119l-5 -8h10Z"/>
+              <g class="dg-node hl" data-k="Write-behind-2"><rect class="dg-box" x="4" y="119" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="138">快取層向應用程式回報成功</text></g>
+              <path class="dg-edge dashed" d="M125 157v12"/><path class="dg-arrow" d="M125 177l-5 -8h10Z"/>
+              <g class="dg-node" data-k="Write-behind-3"><rect class="dg-box" x="4" y="177" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="196">背景工作稍後寫入資料庫</text></g>
+            </svg>
+          </figure>
+        </div>
+        <p><strong>同步寫入（Write-through）</strong>　快取層要等資料庫確認寫入，才向應用程式回報成功。資料庫變慢時，使用者也要等得更久。若只完成部分寫入，還要處理重試或修復副本。</p>
+        <p><strong>延後寫入（Write-behind，也稱 Write-back）</strong>　快取層先記下變更並回報成功，稍後才寫入資料庫。假設原本有 1,000 次觀看，接下來五秒內又有 100 次播放。快取可以先顯示 1,100，資料庫暫時仍是 1,000。背景工作把這 100 次合併成一次加 100 的更新，才讓資料庫追上。</p>
+        <p><strong>如果還沒寫回就當機呢？</strong>　若增量只存在記憶體，已回報成功的 100 次觀看可能遺失。若這些數字會影響分潤，就要在回報成功前把變更寫入可靠的紀錄，並讓重試能辨識已處理的批次，避免重複加總。</p>
+      </div>
+      <div class="section reveal" id="s4-3">
+        <h3>四種策略怎麼搭配？</h3>
+        <div class="table-wrap"><table>
+          <thead><tr><th>策略</th><th>關鍵差異</th><th>主要代價</th></tr></thead>
+          <tbody>
+            <tr><td>Cache-aside</td><td>應用程式負責回填</td><td>每個讀取入口都要遵守同一套規則</td></tr>
+            <tr><td>Read-through</td><td>快取層負責回填</td><td>要設定載入邏輯與逾時處理</td></tr>
+            <tr><td>Write-through</td><td>資料庫寫入後才回報成功</td><td>寫入延遲受資料庫影響</td></tr>
+            <tr><td>Write-behind</td><td>先回報成功，再由背景寫回</td><td>資料庫暫時落後，待寫入的資料可能遺失</td></tr>
+          </tbody>
+        </table></div>
+        <p>讀取和寫入可以分開選。例如，影片標題可用 Cache-aside 讀取，改標題時採用「更新後失效」。觀看次數可用 Read-through 載入，搭配 Write-behind 合併多次更新。</p>
+        <p><strong>更新後失效（Write invalidate）</strong>　以 QR Code 為例，應用程式先提交新網址，再刪掉舊鍵。下一次掃碼才會載入新網址。若需要可靠重試，可在更新網址的同一筆交易中記錄待處理的失效事件。</p>
+        <div class="card"><p><strong>練習：</strong> 每次播放都要更新觀看次數。若可以接受數秒延遲，如何降低寫入量？</p>
+        <details><summary>查看解析</summary><p> 每台伺服器先彙整同一影片的增量，再批次寫回。若計數會影響結算，要先可靠記錄事件並避免重複計入，不能只靠記憶體裡尚未送出的計數。</p></details></div>
+      </div>
+      <label class="done-check"><input type="checkbox" name="ch4"> 我讀完第 4 章了</label>
+    </section>
+    <section class="chapter" id="ch5">
+      <h2><span class="num" style="background:var(--red)">5</span>怎麼避免讀到舊資料？</h2>
+      <p class="lead">先訂出可接受的落後時間。商品介紹晚一分鐘更新和已停用的連結仍能使用，造成的影響不同。</p>
+      <div class="section reveal" id="s5-1">
+        <h3>四種更新方式</h3>
+        <div class="table-wrap"><table>
+          <thead><tr><th>方法</th><th>如何生效</th><th>失效的可能原因</th></tr></thead>
+          <tbody>
+            <tr><td>存活時間（TTL）</td><td>從寫入快取起倒數，到期後重新載入</td><td>時間太長會讀到舊值，太短則頻繁回源</td></tr>
+            <tr><td>寫入後刪鍵</td><td>提交資料庫後刪除對應副本</td><td>漏刪關聯清單，或刪除請求失敗</td></tr>
+            <tr><td>事件通知（Event-driven purge）</td><td>更新後通知各行程、Redis 與 CDN 清除副本</td><td>消費者離線、事件延遲或順序顛倒，需要重試與版本檢查</td></tr>
+            <tr><td>版本化鍵（Versioned keys）</td><td>新圖片使用新的版本網址，舊副本自然到期</td><td>指向新版的頁面也要更新，舊網址可能仍可被直接存取</td></tr>
+          </tbody>
+        </table></div>
+        <p>假設第 0 秒快取 A，TTL 為 60 秒，第 10 秒資料庫改成 B。若沒有主動清除，第 11 秒掃碼仍會拿到 A。第 60 秒後的首次讀取才會重新查詢。TTL 限制的是這份副本的存活時間，若回填來源也落後，實際資料可能更舊。</p>
+        <div class="card">
+          <div class="card-head"><h4>第 10 秒改址，何時才能讀到 B？</h4></div>
+          <div class="slider-field"><label for="clock">掃碼時間<output id="clock-value" for="clock"></output></label><input type="range" min="0" max="90" id="clock" value="11"></div>
+          <div class="stat" style="margin-top:14px" aria-live="polite" id="freshness"></div>
+        </div>
+      </div>
+      <div class="section reveal" id="s5-2">
+        <h3>為什麼刪掉舊鍵還會讀到 A？</h3>
+        <p>讀取甲在第 1 秒未命中，從資料庫取出 A，回填前暫停。寫入乙在第 2 秒提交 B 並刪鍵。第 3 秒甲才把 A 放回 Redis，下一位讀者又拿到舊值，而且 TTL 重新開始倒數。</p>
+        <div class="card">
+          <div class="card-head"><h4>什麼是原子操作（Atomic Operation）？</h4></div>
+          <p>對其他同時執行的請求來說，整個操作就像在同一瞬間完成。這裡要把「比對版本」和「版本相符才寫入快取」合成一個不可分割的操作，讓其他請求無法在兩步之間更新版本。</p>
+          <p><strong>如果分開做</strong>　假設 A 是第 1 版，B 是第 2 版。甲先確認版本仍是 1。就在甲準備寫入時，乙把版本更新為 2 並清除舊副本。甲沿用剛才的檢查結果，仍把第 1 版的 A 寫回 Redis。</p>
+          <p><strong>如果合在一起做</strong>　讓 Redis 在同一次原子操作中比對版本並決定是否回填。若乙先把版本更新為 2，甲帶來的第 1 版就會被拒絕。若甲先完成回填，乙隨後更新版本時會一併清除 A。</p>
+          <p><strong>實作時要注意</strong>　這個做法需要在 Redis 裡把版本號和快取內容分開保存，刪除內容時仍保留版本號。乙也要把「更新版本號」和「清除舊副本」合成一次原子操作。這只能保護 Redis 內的操作，資料庫提交後到 Redis 收到更新前仍可能有時間差。停用或撤權時，仍須向權威來源核對最新狀態。</p>
+        </div>
+        <div class="card"><p><strong>練習：</strong> 改完影片權限，換一個新的影片網址就夠了嗎？</p>
+        <details><summary>查看解析</summary><p> 已經拿到舊網址的人仍可能直接請求舊片段。要在提供內容的入口檢查授權，並通知邊緣節點清除副本。換網址適合發布新版，無法單獨撤銷舊權限。</p></details></div>
+      </div>
+      <label class="done-check"><input type="checkbox" name="ch5"> 我讀完第 5 章了</label>
+    </section>
+    <section class="chapter" id="ch6">
+      <h2><span class="num" style="background:var(--orange)">6</span>快取滿了要淘汰誰？</h2>
+      <p class="lead">TTL 決定資料到何時過期。即使所有副本都還有效，新資料也可能因為容量不足而需要騰出空間。</p>
+      <div class="section reveal" id="s6-1">
+        <h3>讀寫一次，順序怎麼變？</h3>
+        <p>假設快取只能放五筆商品資料。第六筆要放進來時，哪一筆該讓位？LRU（Least Recently Used）會移除「最久沒被使用」的那筆。它只看上次使用的時間，跟累計用了幾次無關。</p>
+        <p>在這個範例中，讀取（GET）命中或寫入（PUT）都會把該筆資料移到最上方。讀不到就維持原順序。只有在五格都滿了又寫入新鍵時，才會淘汰最下方那筆。</p>
+        <div class="card" id="lru-demo">
+          <div class="card-head">
+            <h4>LRU 互動模擬器</h4>
+            <div class="btn-row">
+              <button type="button" class="btn primary" id="lru-guide" aria-pressed="true">逐步示範</button>
+              <button type="button" class="btn" id="lru-free" aria-pressed="false">自由操作</button>
+            </div>
+          </div>
+          <div class="lru-panels">
+            <div>
+              <h4 id="count"></h4>
+              <progress id="lru-used" max="5" aria-label="快取已用容量"></progress>
+              <ol id="entries" aria-label="由最近使用排到最久未用"></ol>
+              <div id="lru-evicted"></div>
+            </div>
+            <div>
+              <div role="status" aria-atomic="true">
+                <h4 id="lru-title"></h4>
+                <p id="lru-feedback"></p>
+              </div>
+              <div class="btn-row" id="lru-navigation">
+                <button class="btn" type="button" id="lru-prev">上一步</button>
+                <button class="btn primary" type="button" id="lru-next">下一步</button>
+              </div>
+              <form id="cache" hidden>
+                <label>鍵（Key）<input name="key" value="F" maxlength="20" required></label>
+                <label>值（Value，寫入時才需要）<input name="value" value="60" maxlength="30"></label>
+                <div class="btn-row">
+                  <button class="btn" value="get">讀取 GET</button>
+                  <button class="btn primary" value="put">寫入 PUT</button>
+                  <button class="btn ghost" type="reset">清空</button>
+                </div>
+              </form>
+              <div class="log" id="history" aria-label="操作紀錄"></div>
+            </div>
+          </div>
+        </div>
+        <p>最上方是最近使用的項目（Most Recently Used，MRU）。試著切換到「自由操作」，把同一個鍵寫入兩次。觀察值、位置和已用容量各有什麼變化。</p>
+        <div class="card">
+          <div class="card-head"><h4>LRU 如何快速找到資料並更新順序？</h4></div>
+          <p><strong>Hash Table（雜湊表）</strong><br><span lang="en">Quickly locate an item by its key.</span><br>用鍵直接找到對應的串列節點，省去從頭逐筆搜尋的時間。</p>
+          <p><strong>Doubly Linked List（雙向鏈結串列）</strong><br><span lang="en">Keep items in order of most recent use.</span><br>每個節點都記錄前後相鄰的節點。表頭是最近使用的項目，表尾是最久沒用的項目。</p>
+          <p>以模擬器的第一步為例，執行 GET(A) 時，雜湊表先找到 A 的節點。接著調整雙向鏈結串列的前後指標，把 A 從表尾移到表頭。</p>
+          <p><code>E ↔ D ↔ C ↔ B ↔ A</code> → <code>A ↔ E ↔ D ↔ C ↔ B</code></p>
+          <p>現在 B 位於表尾。快取已滿時寫入新鍵 F，就從串列移除 B，並刪除雜湊表中 B 的對應項目，再把 F 加到表頭並登記到雜湊表。兩者搭配，讀寫平均花費 O(1) 時間，容量為 n 時需要 O(n) 空間。</p>
+        </div>
+        <details class="card" id="lru-trace">
+          <summary>從零開始實作 LRU：定義類別、初始化與讀寫</summary>
+          <p><strong>LRUCache 是本例自訂的類別（Custom class）。</strong>先在同一份 Python 檔案定義 <code>Node</code> 和 <code>LRUCache</code>，就能直接使用，不需要安裝或匯入套件。完整定義在下方的「Python 參考實作」。</p>
+          <p>先看類別定義，再逐步追蹤 <code>cache = LRUCache(2)</code> 如何建立空快取。藍底標出目前講解的程式碼，部分型別註記與細節已省略。雜湊表指向的節點，就是串列裡的同一個物件。</p>
+          <div class="controls">
+            <strong id="trace-operation"></strong>
+            <div class="btn-row">
+              <button class="btn" type="button" id="trace-prev">上一步</button>
+              <button class="btn primary" type="button" id="trace-next">下一步</button>
+            </div>
+          </div>
+          <div class="trace-code" id="trace-code" aria-label="Python 程式碼節錄"></div>
+          <p id="trace-note" role="status"></p>
+          <strong>雜湊表（Hash Table）</strong>
+          <div class="trace-data" id="trace-map"></div>
+          <strong>雙向鏈結串列（Doubly Linked List）</strong>
+          <figure class="diagram">
+            <svg viewBox="0 0 340 92" role="img" aria-labelledby="trace-title trace-desc">
+              <title id="trace-title">雙向鏈結串列的節點順序</title>
+              <desc id="trace-desc"></desc>
+              <defs>
+                <marker id="trace-arrow" orient="auto" markerWidth="6" markerHeight="6" refX="5" refY="3"><path d="M0 0L5 3L0 6Z" class="dg-arrow"/></marker>
+              </defs>
+              <g id="trace-nodes"></g>
+            </svg>
+            <figcaption>往右是 next，往左是 prev。head 和 tail 是固定的輔助節點，不占快取容量。</figcaption>
+          </figure>
+        </details>
+      </div>
+      <div class="section reveal" id="s6-2">
+        <h3>比較 LRU、LFU、FIFO 與 ARC</h3>
+        <div class="table-wrap"><table>
+          <thead><tr><th>策略</th><th>淘汰依據</th><th>哪種工作負載會遇到問題？</th></tr></thead>
+          <tbody>
+            <tr><td>LRU（Least Recently Used）</td><td>最久沒被使用</td><td>一次掃過大量新資料，可能擠走平常常用的資料</td></tr>
+            <tr><td>LFU（Least Frequently Used）</td><td>使用次數最少</td><td>昨天的熱門項目可能一直占空間，可讓舊計數逐漸衰減</td></tr>
+            <tr><td>FIFO（First In, First Out）</td><td>最早進入，命中不改順序</td><td>剛被讀取的熱門項目也可能最先被淘汰</td></tr>
+            <tr><td>ARC（Adaptive Replacement Cache）</td><td>動態調整近期使用與重複使用兩類資料的空間</td><td>額外記錄已淘汰的鍵，實作與記憶體成本較高</td></tr>
+          </tbody>
+        </table></div>
+        <p>ARC 會記住兩類最近被淘汰的鍵，但不保留其值。如果剛從近期使用區淘汰的鍵很快又被查詢，就提高這一區的目標容量。相反地，若重複使用區被淘汰的鍵又出現，就偏向保留反覆使用的資料。</p>
+        <div class="card"><p><strong>練習：</strong> 容量三格，依序放入 A、B、C，再讀 B、B、A。現在加 D，哪個策略會淘汰剛讀過的 A？</p>
+        <details><summary>查看解析</summary><p> FIFO 淘汰最早放入的 A。LRU 淘汰最久沒用的 C。若每次首次放入算一次，LFU 的計數是 A 兩次、B 三次、C 一次，也會淘汰 C。</p></details></div>
+      </div>
+      <div class="section reveal">
+        <details class="card">
+          <summary>Python 參考實作：雜湊表與雙向鏈結串列</summary>
+          <p>範例以正整數為值，未命中時回傳 -1。表頭與表尾是固定的輔助節點，兩者之間才是快取內容。試著拿掉第一次讀取鍵 1 的那行，觀察哪個斷言會失敗。</p>
+          <pre><code>from __future__ import annotations
+
+
+class Node:
+    __slots__ = (&quot;key&quot;, &quot;val&quot;, &quot;prev&quot;, &quot;next&quot;)
+
+    def __init__(self, key: int, val: int) -&gt; None:
+        self.key = key
+        self.val = val
+        self.prev: Node | None = None
+        self.next: Node | None = None
+
+
+class LRUCache:
+    def __init__(self, capacity: int) -&gt; None:
+        if capacity &lt; 1:
+            raise ValueError(&quot;容量必須大於零&quot;)
+        self.cap = capacity
+        self.cache: dict[int, Node] = {}
+        self.head = Node(0, 0)
+        self.tail = Node(0, 0)
+        self.head.next = self.tail
+        self.tail.prev = self.head
+
+    def get(self, key: int) -&gt; int:
+        if key not in self.cache:
+            return -1
+        node = self.cache[key]
+        self._move_to_front(node)
+        return node.val
+
+    def put(self, key: int, value: int) -&gt; None:
+        if key in self.cache:
+            node = self.cache[key]
+            node.val = value
+            self._move_to_front(node)
+        else:
+            if len(self.cache) == self.cap:
+                lru = self.tail.prev
+                self._remove(lru)
+                del self.cache[lru.key]
+            node = Node(key, value)
+            self.cache[key] = node
+            self._insert_front(node)
+
+    def _remove(self, node: Node) -&gt; None:
+        node.prev.next = node.next
+        node.next.prev = node.prev
+
+    def _insert_front(self, node: Node) -&gt; None:
+        node.next = self.head.next
+        node.prev = self.head
+        self.head.next.prev = node
+        self.head.next = node
+
+    def _move_to_front(self, node: Node) -&gt; None:
+        self._remove(node)
+        self._insert_front(node)
+
+cache = LRUCache(2)
+cache.put(1, 10)
+cache.put(2, 20)
+assert cache.get(1) == 10
+cache.put(3, 30)
+assert cache.get(2) == -1
+cache.put(1, 40)
+assert cache.get(1) == 40</code></pre>
+        </details>
+      </div>
+      <label class="done-check"><input type="checkbox" name="ch6"> 我讀完第 6 章了</label>
+    </section>
+    <section class="chapter" id="ch7">
+      <h2><span class="num" style="background:var(--indigo)">7</span>多台快取伺服器如何分配資料？</h2>
+      <p class="lead">LRU 能幫一台伺服器騰出空間。如果常用資料多到放不下，或尖峰流量超過單台能處理的上限，就可以考慮增加伺服器來分攤負載，這叫做水平擴充（Horizontal scaling）。</p>
+      <div class="section reveal" id="hash-ring">
+        <h3>取餘數分配與一致性雜湊</h3>
+        <p>假設現在有三台快取伺服器。寫入 session:abc 時，應該放在哪一台？下一次讀取時，另一台應用程式伺服器又該怎麼找到它？</p>
+        <p>取餘數分配（Modulo hashing）用 hash(key) % N 算出伺服器編號，N 是伺服器台數，編號從 0 開始。假設某個鍵的雜湊值是 7，三台時 7 % 3 = 1，四台時 7 % 4 = 3。只要除數改變，許多鍵就會改由別台負責。</p>
+        <p>一致性雜湊（Consistent hashing）把鍵和伺服器都映射到同一個雜湊環（Hash ring）。從鍵的位置順時針走，遇到的第一台伺服器就負責這個鍵。越過十二點方向時繼續繞，直到遇到伺服器為止。</p>
+        <div class="card" id="ring-demo">
+          <div class="card-head">
+            <h4>雜湊環 · Hash ring</h4>
+            <button type="button" class="btn ghost" id="ring-reset">重設</button>
+          </div>
+          <p>選一個鍵，沿著箭頭順時針找負責的伺服器。加入或移除伺服器，看看哪些鍵改變了歸屬。</p>
+          <div class="controls">
+            <div class="btn-row">
+              <button class="btn primary" id="ring-add" type="button"></button>
+              <button class="btn" id="ring-remove" type="button"></button>
+            </div>
+            <label><input type="checkbox" id="ring-virtual"> 虛擬節點（每台 8 個位置）</label>
+          </div>
+          <div class="ring-grid">
+            <figure class="diagram">
+              <svg viewBox="0 0 340 340" role="img" aria-labelledby="ring-title ring-description">
+                <title id="ring-title">沿順時針尋找負責的快取伺服器</title>
+                <desc id="ring-description"></desc>
+                <defs>
+                  <marker id="ring-arrow" markerWidth="3" markerHeight="3" refX="2.8" refY="1.5" orient="auto"><path d="M0 0L3 1.5L0 3Z" fill="var(--text)"/></marker>
+                </defs>
+                <g id="ring-art"></g>
+              </svg>
+              <figcaption>內側圓點代表鍵，◆ 是選取的鍵。每個鍵的顏色與負責它的伺服器和圓弧相同。外側刻度標示伺服器在環上的位置。</figcaption>
+            </figure>
+            <div>
+              <h4>選一個鍵（Key）</h4>
+              <div class="btn-row" id="ring-keys"></div>
+              <form id="ring-form">
+                <input aria-label="自訂快取鍵" maxlength="36" placeholder="例如 product:42" required>
+                <button class="btn" type="submit">新增鍵</button>
+              </form>
+              <p id="ring-status" role="status"></p>
+              <h4 id="ring-distribution">各台負責的資料分布</h4>
+              <div id="ring-counts"></div>
+              <p id="ring-empty"></p>
+            </div>
+          </div>
+          <div id="ring-comparison" aria-live="polite" hidden>
+            <h4 id="ring-transition"></h4>
+            <div class="stat-row">
+              <div class="stat"><div class="k">雜湊環 · 變動區間占比</div><div class="v" id="ring-area"></div></div>
+              <div class="stat"><div class="k">雜湊環 · 重新分配的鍵</div><div class="v" id="ring-changes"></div></div>
+              <div class="stat"><div class="k">取餘數 · 重新分配的鍵</div><div class="v" id="mod-changes"></div></div>
+            </div>
+          </div>
+          <p id="ring-delta" role="status"></p>
+          <p>色條顯示各台負責的雜湊環占比。當大量鍵均勻分布時，變動區間占比可用來估計受影響的鍵比例。範例則直接計算「改變歸屬的鍵數 ÷ 全部鍵數」。每個鍵的資料大小可能不同，因此這個百分比無法直接換算成搬移的位元組數。</p>
+        </div>
+        <p>重設後先關閉虛擬節點，觀察 session:abc。它位在 A 和 B 之間，順時針先遇到 B。加入 D 後，D 剛好落在這個鍵和 B 之間，因此改由 D 負責。只有從 A 之後到 D 為止的區間改變歸屬。移除 D 後，這段區間交回 B。</p>
+        <p>虛擬節點（Virtual nodes）讓同一台實體伺服器在環上占多個位置，分散各台負責的區間。示範中每台有八個位置。樣本只有七個鍵時，分配未必更平均。若流量集中在同一個熱門鍵，即使位置再多，這個鍵仍只會指向一台伺服器。</p>
+        <p>鍵重新分配（Key remapping）代表後續請求改查另一台伺服器，資料不會自動搬過去。新節點可能沒有副本，因此擴容後要觀察未命中率與回源量。這裡模擬的是用戶端選擇快取節點的方式，實際產品也可能採用其他分配機制。</p>
+      </div>
+      <label class="done-check"><input type="checkbox" name="hash-ring"> 我讀完第 7 章了</label>
+    </section>
+    <section class="chapter" id="ch8">
+      <h2><span class="num" style="background:var(--red)">8</span>快取出問題時怎麼辦？</h2>
+      <p class="lead">先分辨壓力集中在哪裡。大量請求都命中，仍可能壓垮一台快取伺服器。大量請求都未命中，受影響的則可能是後面的資料庫。以下六種現象都有工程實務依據。情境、流量、延遲與擴縮門檻都是教學假設，實際容量須依工作負載量測。</p>
+      <div class="section reveal" id="s8-1">
+        <h3>從症狀找原因</h3>
+        <div class="takeaways">
+          <details id="hot-key">
+            <summary><span class="n">1</span>熱門鍵（Hot Key）：命中率 99%，為什麼只有 Redis C 變慢？</summary>
+            <div>
+              <p>熱門鍵是指短時間內被大量請求反覆存取的同一個鍵。假設演唱會入口只有一張海報，每位訪客掃碼時，服務都會查詢同一個鍵 <code>qr:concert</code>，取得入場網址。</p>
+              <p>在上一章的模擬器重設後加入 D，保持虛擬節點關閉，輸入 qr:concert 就會分到 C。本例由應用程式用雜湊環選擇伺服器。Redis Cluster 本身用 16,384 個雜湊槽（Hash slots）分配鍵。即使四台 Redis 各自保存約 25% 的鍵，這張海報的每一次查詢仍然都會送往 C。</p>
+              <div class="case-demo">
+                <h4>每秒 10,000 次查詢，流量怎麼分？</h4>
+                <div class="btn-row" role="group" aria-label="比較查詢流量">
+                  <button type="button" class="btn" id="even-load">流量平均</button>
+                  <button type="button" class="btn primary" id="concert-load">演唱會入場</button>
+                </div>
+                <div id="hot-bars"></div>
+                <p id="hot-explanation" role="status"></p>
+              </div>
+              <h4>為什麼命中率高，還是要排隊？</h4>
+              <p><strong>命中率</strong>回答「找得到嗎？」假設 10,000 次查詢中有 9,900 次在 Redis 找到資料，命中率就是 99%。</p>
+              <p><strong>延遲</strong>回答「等多久？」即使資料已在記憶體裡，Redis 仍要處理請求、查找資料並送回結果。若請求抵達的速度超過 C 的處理能力，後面的請求就得排隊。</p>
+              <h4>如何確認原因？</h4>
+              <p>先比較四台的每秒查詢數（QPS）和 p95 延遲，再抽樣查看 C 上最常被讀取的鍵。如果查詢集中在 qr:concert，就找到了熱門鍵。若查詢量相近，只有 C 傳出的資料量特別大，則要檢查單筆回應的大小。</p>
+              <h4>怎麼處理？有什麼取捨（Trade-off）？</h4>
+              <div class="case-options">
+                <div><strong>允許短暫落後：在應用程式內快取</strong><p>假設有 20 個行程，每個行程把網址保留 5 秒。若每個行程在這 5 秒內只讀一次 Redis，原本 35,000 次熱門鍵查詢就能降到 20 次。代價是主辦方改址後，部分訪客可能在這 5 秒內仍拿到舊網址。</p></div>
+                <div><strong>想分散 Redis 讀取：建立多份唯讀副本</strong><p>把網址存成四個不同的鍵，確認它們分別落在四台伺服器，再由應用程式平均分流。每台約分到 1,750 次熱門查詢，加上其他的 750 次，就回到每秒 2,500 次。代價是每次改址都要更新或清除四份副本。</p></div>
+              </div>
+              <details id="fanout">
+                <summary>熱門鍵的副本要事先建立，還是等流量上升再建立？</summary>
+                <div>
+                  <p>兩種方式都可以。這裡由應用程式或中介層管理同一份資料的多個鍵（Key fan-out）。這是應用程式自行實作的分流策略，與 Redis 的主從複寫不同。四份副本包含原本那一份。應用程式要知道哪些鍵可以讀取，並在改址時更新或清除所有副本。</p>
+                  <div class="case-options">
+                    <div><strong>事先建立（Static replication）</strong><p>演唱會開場時間已知，先檢查候選鍵的分片位置，選出四個落在不同分片的鍵並寫入網址，再讓每次讀取隨機選一份。這樣能接住開場瞬間的流量，但離峰時仍占用四份空間。</p></div>
+                    <div><strong>動態調整（Dynamic replication）</strong><p>貼文突然爆紅時，可以根據這份資料在所有副本上的總 QPS 增減副本。先寫好新副本並確認版本，再讓應用程式分流。縮減時先停止分流，等舊請求完成再刪除。這能節省離峰空間，但需要監控、同步路由，也要承受偵測和建立副本的延遲。</p></div>
+                  </div>
+                  <h4>什麼時候該增減副本？</h4>
+                  <p>假設總流量持續高於 5,000 QPS 達 30 秒，就從一份增至四份。持續低於 2,000 QPS 達 5 分鐘，才減回一份。這種做法稱為遲滯機制（Hysteresis），可以避免流量在門檻附近波動時反覆增減副本（Flapping）。數字僅供示範。</p>
+                  <div class="case-demo">
+                    <div class="controls">
+                      <strong id="fanout-stage"></strong>
+                      <div class="btn-row">
+                        <button class="btn" type="button" id="fanout-prev">上一步</button>
+                        <button class="btn primary" type="button" id="fanout-next">下一步</button>
+                      </div>
+                    </div>
+                    <div aria-live="polite" aria-atomic="true">
+                      <div class="case-result" data-stage="1 / 6　平常">
+                        <strong>總流量 1,500 QPS · 1 份副本</strong>
+                        <p>流量低，一份就足夠。</p>
+                      </div>
+                      <div class="case-result" data-stage="2 / 6　突然爆紅" hidden>
+                        <strong>總流量 7,000 QPS · 1 份副本</strong>
+                        <p>只持續了 10 秒，還沒達到 30 秒。此時原本的分片仍承受全部流量。</p>
+                      </div>
+                      <div class="case-result" data-stage="3 / 6　高流量持續 30 秒" hidden>
+                        <strong>總流量 7,000 QPS · 4 份副本</strong>
+                        <p>達到增加門檻。假設新副本已就緒，平均每份每秒處理 1,750 次讀取。</p>
+                      </div>
+                      <div class="case-result" data-stage="4 / 6　流量稍降" hidden>
+                        <strong>總流量 4,800 QPS · 4 份副本</strong>
+                        <p>低於增加門檻，但仍高於縮減門檻，維持四份。</p>
+                      </div>
+                      <div class="case-result" data-stage="5 / 6　低流量持續 1 分鐘" hidden>
+                        <strong>總流量 1,500 QPS · 4 份副本</strong>
+                        <p>流量已低於 2,000 QPS，但還沒持續 5 分鐘。</p>
+                      </div>
+                      <div class="case-result" data-stage="6 / 6　低流量持續 5 分鐘" hidden>
+                        <strong>總流量 1,500 QPS · 1 份副本</strong>
+                        <p>達到縮減門檻。停止把新請求送往額外三份副本，待舊請求完成後移除。</p>
+                      </div>
+                    </div>
+                  </div>
+                  <p>為什麼看總 QPS？分流後每份只有 1,750 QPS。若只看其中一份，就會誤以為流量已經下降，其實訪客每秒仍在讀取同一個網址 7,000 次。</p>
+                </div>
+              </details>
+              <p><strong>只增加虛擬節點有用嗎？</strong>同一個鍵仍會由一台伺服器負責。即使把它從 C 移到 D，集中流量也只會跟著移到 D。</p>
+              <h4>如何驗證？</h4>
+              <p>用相同的掃碼流量重新測試，比較各台 QPS 和 p95 延遲。再修改網址，檢查舊網址多久才消失。若代碼已停用，轉址前仍須核對最新狀態。</p>
+              <p>延伸閱讀：<a href="https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/hot-keys.html" target="_blank" rel="noopener">AWS：熱門鍵與節點過載</a>、<a href="https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/" target="_blank" rel="noopener">Redis Cluster：雜湊槽與分片</a>、<a href="https://engineering.fb.com/2014/09/15/web/introducing-mcrouter-a-memcached-protocol-router-for-scaling-memcached-deployments/" target="_blank" rel="noopener">Meta：mcrouter 的分片與副本</a></p>
+            </div>
+          </details>
+          <details id="stampede">
+            <summary><span class="n">2</span>快取擊穿（Cache Stampede）：一個鍵過期，為什麼資料庫收到 500 次查詢？</summary>
+            <div>
+              <p>商品頁的快取剛過期。假設第一個請求花 100 毫秒查資料庫並回填 Redis。在它完成前，又有 499 個請求讀取同一件商品，看到的都是空快取。</p>
+              <div class="case-demo" data-comparison>
+                <h4>同一個行程收到 500 個請求，誰要等？</h4>
+                <div class="btn-row" role="group" aria-label="同一個行程收到 500 個請求，誰要等？">
+                  <button type="button" class="btn primary" aria-pressed="true" aria-controls="stampede-0">各自查詢</button>
+                  <button type="button" class="btn" aria-pressed="false" aria-controls="stampede-1">合併查詢</button>
+                  <button type="button" class="btn" aria-pressed="false" aria-controls="stampede-2">背景更新</button>
+                </div>
+                <div aria-live="polite">
+                  <div class="case-result" id="stampede-0">
+                    <strong>500 次查詢</strong>
+                    <p>每個請求都自行回源。資料庫必須重複做相同的工作，連線不足時還會排隊。</p>
+                  </div>
+                  <div class="case-result" id="stampede-1" hidden>
+                    <strong>1 次查詢</strong>
+                    <p>第一個請求登記正在載入的鍵，另外 499 個請求共用結果。若第 100 毫秒完成，從第 80 毫秒開始等的人還需等約 20 毫秒。</p>
+                  </div>
+                  <div class="case-result" id="stampede-2" hidden>
+                    <strong>1 次背景查詢</strong>
+                    <p>假設仍保留可用的舊副本，且只允許一個更新工作。500 個請求都先拿到舊內容，不用等資料庫，但可能漏掉剛修改的商品資訊。</p>
+                  </div>
+                </div>
+              </div>
+              <h4>如何確認原因？</h4>
+              <p>按時間和鍵分組查看未命中紀錄。若同一個鍵在短時間內觸發大量相同查詢，第一次回填後流量就恢復，代表許多請求在等同一份資料。</p>
+              <h4>怎麼處理？有什麼取捨（Trade-off）？</h4>
+              <div class="case-options">
+                <div><strong>願意等待同一次查詢：合併請求（Request Coalescing）</strong><p>讓同一個鍵共用一次查詢，也稱為 singleflight。這能減少資料庫負載，但大家都得等，資料新鮮度仍取決於讀取來源。若只在各行程內合併，分散到十個行程的請求仍可能觸發十次查詢。</p></div>
+                <div><strong>可以稍舊：先回傳再更新（Stale-While-Revalidate）</strong><p>商品介紹可以設定額外的舊副本使用期限，在期限內先回傳，再由背景工作更新。首次載入沒有副本，或已超過期限，就必須等待或提供替代內容。</p></div>
+              </div>
+              <h4>如何驗證？</h4>
+              <p>同時送出 500 個相同請求，分別量測回源次數和使用者等待時間。再讓第一筆查詢逾時，確認系統會解除等待、清除工作紀錄並錯開重試時間。</p>
+              <p>延伸閱讀：<a href="https://pkg.go.dev/golang.org/x/sync/singleflight" target="_blank" rel="noopener">Go：singleflight</a>、<a href="https://www.rfc-editor.org/rfc/rfc5861" target="_blank" rel="noopener">RFC 5861：背景重新驗證</a></p>
+            </div>
+          </details>
+          <details id="expiry-wave">
+            <summary><span class="n">3</span>快取雪崩（Cache Avalanche）：為什麼一到整點就變慢？</summary>
+            <div>
+              <p>上午 9 點，批次工作把 6,000 件商品寫進 Redis，全部設定一小時後到期。到了 10 點，第一批訪客分別查看不同商品。即使每件只查一次，資料庫也可能瞬間收到數千筆查詢。</p>
+              <div class="case-demo" data-comparison>
+                <h4>同一批 6,000 個鍵，什麼時候到期？</h4>
+                <div class="btn-row" role="group" aria-label="同一批 6,000 個鍵，什麼時候到期？">
+                  <button type="button" class="btn primary" aria-pressed="true" aria-controls="expiry-wave-0">固定 TTL</button>
+                  <button type="button" class="btn" aria-pressed="false" aria-controls="expiry-wave-1">分散 TTL</button>
+                </div>
+                <div aria-live="polite">
+                  <div class="case-result" id="expiry-wave-0">
+                    <strong>10:00 同時到期 6,000 筆</strong>
+                    <p>所有鍵都在 9 點寫入，TTL 都是 3,600 秒。到期本身不會觸發查詢，接下來有人讀取才會回源。</p>
+                  </div>
+                  <div class="case-result" id="expiry-wave-1" hidden>
+                    <strong>平均每秒到期 10 筆</strong>
+                    <p>每個鍵的 TTL 從 3,000 到 3,600 秒之間隨機選取。到期時間分散在 9:50 至 10:00，共 600 秒。6,000 ÷ 600 = 10，實際每秒的數量會波動。</p>
+                  </div>
+                </div>
+              </div>
+              <h4>如何確認原因？</h4>
+              <p>對照批次工作時間、到期鍵數與資料庫 QPS。這裡是許多不同的鍵一起失效（Synchronized Expiration）。合併請求只能消除相同鍵的重複查詢，無法把不同商品的查詢合成一次。</p>
+              <h4>怎麼處理？有什麼取捨（Trade-off）？</h4>
+              <div class="case-options">
+                <div><strong>分散到期時間（TTL Jitter）</strong><p>若資料最多能保存一小時，可以隨機提早到期。上述範例的平均 TTL 縮短到 3,300 秒。若每次到期後都立即回填，長期更新次數約增加 9%。</p></div>
+                <div><strong>提前更新（Refresh-Ahead）</strong><p>挑出熱門商品，在到期前分批重新載入，減少訪客等候的機會。冷門商品可等下一次有人查再載入，避免花資源更新沒人看的內容。</p></div>
+              </div>
+              <h4>如何驗證？</h4>
+              <p>比較整點前後每秒到期鍵數、回源量和 p95 延遲的尖峰，再比較全天總查詢數。即使尖峰降低，也要確認新增的查詢成本可以接受。</p>
+              <p>延伸閱讀：<a href="https://aws.amazon.com/caching/best-practices/" target="_blank" rel="noopener">AWS：為 TTL 加入隨機時間</a></p>
+            </div>
+          </details>
+          <details id="outage">
+            <summary><span class="n">4</span>連鎖故障（Cascading Failure）：Redis 逾時，為什麼連訂房都失敗？</summary>
+            <div>
+              <p>搜尋和訂房共用資料庫的連線池（Connection Pool）。為了方便試算，假設每次搜尋回源和每次訂房查詢耗用相同資源。平常大部分搜尋由 Redis 回應。快取中斷（Cache Outage）時，如果所有搜尋都改查資料庫，連線很快就會用完，連不依賴 Redis 的訂房交易也得排隊。</p>
+              <div class="case-demo" data-comparison>
+                <h4>搜尋每秒 10,000 次，資料庫每秒能處理 2,000 次</h4>
+                <div class="btn-row" role="group" aria-label="搜尋每秒 10,000 次，資料庫每秒能處理 2,000 次">
+                  <button type="button" class="btn primary" aria-pressed="true" aria-controls="outage-0">平常</button>
+                  <button type="button" class="btn" aria-pressed="false" aria-controls="outage-1">全部回源</button>
+                  <button type="button" class="btn" aria-pressed="false" aria-controls="outage-2">保留訂房容量</button>
+                </div>
+                <div aria-live="polite">
+                  <div class="case-result" id="outage-0">
+                    <strong>搜尋回源 500 QPS</strong>
+                    <p>命中率 95%，每秒只有 5% 的搜尋需要查資料庫。若訂房每秒還要 800 次查詢，合計 1,300 次，仍有 700 次餘裕。</p>
+                  </div>
+                  <div class="case-result" id="outage-1" hidden>
+                    <strong>搜尋要求 10,000 QPS</strong>
+                    <p>Redis 逾時後，每秒有 10,000 次搜尋嘗試回源，是平常的 20 倍。即使還沒計入訂房，就已經超出資料庫容量 8,000 次。</p>
+                  </div>
+                  <div class="case-result" id="outage-2" hidden>
+                    <strong>搜尋上限 1,200 QPS</strong>
+                    <p>先為訂房保留每秒 800 次查詢，搜尋最多使用剩下的 1,200 次。每秒另有 8,800 次搜尋必須使用備援結果、簡化功能或請使用者稍後再試。</p>
+                  </div>
+                </div>
+              </div>
+              <h4>如何確認原因？</h4>
+              <p>先分辨未命中（Miss）和逾時（Timeout）。前者是 Redis 已回覆找不到資料，後者是在期限內沒有回覆。對照分片逾時率、重試次數和取得資料庫連線的等待時間，確認故障如何擴散。</p>
+              <h4>怎麼處理？有什麼取捨（Trade-off）？</h4>
+              <div class="case-options">
+                <div><strong>停止反覆等待（Circuit Breaker）</strong><p>設定逾時上限。若 Redis 持續失敗，斷路器暫停呼叫，稍後再用少量請求試探。這能減少等待，但若直接放行所有回源請求，壓力仍會轉到資料庫。</p></div>
+                <div><strong>保留核心功能（Graceful Degradation）</strong><p>限制回源速率和同時執行的查詢數，為訂房保留連線。搜尋頁可以先隱藏推薦或顯示較舊的公開介紹，確認訂房時仍要核對即時空房。</p></div>
+              </div>
+              <h4>如何驗證？</h4>
+              <p>在測試環境中斷 Redis，觀察訂房成功率和連線等待時間。恢復時分批載入熱門資料、逐步放回流量，確認空快取沒有引發第二波回源尖峰。</p>
+              <p>延伸閱讀：<a href="https://aws.amazon.com/builders-library/caching-challenges-and-strategies/" target="_blank" rel="noopener">Amazon Builders’ Library：快取故障與限流</a></p>
+            </div>
+          </details>
+          <details id="stale-copy">
+            <summary><span class="n">5</span>過時資料（Stale Data）：同一張海報，為什麼兩個人掃到不同網址？</summary>
+            <div>
+              <p>主辦方已把網址 A 改成 B。資料庫和 Redis 都是第 2 版，但應用程式 2 漏收清除通知，記憶體裡還留著第 1 版。兩位訪客掃同一張海報，請求卻分別由不同的應用程式處理。</p>
+              <div class="case-demo" data-comparison>
+                <h4>同一個代碼，換一台伺服器試試看</h4>
+                <div class="btn-row" role="group" aria-label="同一個代碼，換一台伺服器試試看">
+                  <button type="button" class="btn primary" aria-pressed="true" aria-controls="stale-copy-0">訪客甲</button>
+                  <button type="button" class="btn" aria-pressed="false" aria-controls="stale-copy-1">訪客乙</button>
+                  <button type="button" class="btn" aria-pressed="false" aria-controls="stale-copy-2">補送清除通知後</button>
+                </div>
+                <div aria-live="polite">
+                  <div class="case-result" id="stale-copy-0">
+                    <strong>前往 B · 最新版</strong>
+                    <span>本機 B　Redis B　資料庫 B</span>
+                    <p>應用程式 1 的本機快取命中第 2 版，直接回傳 B。</p>
+                  </div>
+                  <div class="case-result" id="stale-copy-1" hidden>
+                    <strong>前往 A · 舊版</strong>
+                    <span>本機 A　Redis B　資料庫 B</span>
+                    <p>應用程式 2 也命中，但拿到的是第 1 版。請求在本機就結束了，根本沒有查到 Redis 裡的 B。</p>
+                  </div>
+                  <div class="case-result" id="stale-copy-2" hidden>
+                    <strong>訪客乙前往 B · 最新版</strong>
+                    <span>本機 空 → B　Redis B　資料庫 B</span>
+                    <p>應用程式 2 刪除本機副本。下一次掃碼在本機未命中，改向 Redis 取得第 2 版，回填後將訪客帶到 B。</p>
+                  </div>
+                </div>
+              </div>
+              <h4>如何確認原因？</h4>
+              <p>如果只看前兩位訪客，本機命中率是 100%，但有一半拿到舊網址。選同一個鍵，比對各台應用程式、Redis 和資料庫的版本與時間。若有 CDN 或瀏覽器快取，也要逐層檢查。</p>
+              <h4>怎麼處理？有什麼取捨（Trade-off）？</h4>
+              <div class="case-options">
+                <div><strong>漏收通知：補送失效事件（Cache Invalidation）</strong><p>若只有單一行程落後，先清除它的副本，再確認通知能重試。縮短本機 TTL 可以限制漏刪的影響，但會增加 Redis 查詢量。</p></div>
+                <div><strong>舊值蓋回新版：檢查版本（Version Check）</strong><p>若 Redis 曾經是第 2 版又退回第 1 版，檢查舊查詢是否晚到。用第 5 章的原子操作比對版本並決定是否回填。這需要額外保存版本資訊。</p></div>
+              </div>
+              <h4>如何驗證？</h4>
+              <p>改址後把測試請求分送到每台應用程式，記錄舊版回應比例和最後一台切換到新版的時間。再測一次停用代碼。若無法確認是否仍有效，就先停止轉址，代價是部分訪客可能暫時無法進入。</p>
+              <p>延伸閱讀：<a href="https://engineering.fb.com/2022/06/08/core-infra/cache-made-consistent/" target="_blank" rel="noopener">Meta：快取失效與舊值回填</a></p>
+            </div>
+          </details>
+          <details id="cache-penetration">
+            <summary><span class="n">6</span>快取穿透（Cache Penetration）：查不到的代碼，為什麼每次都要查資料庫？</summary>
+            <div>
+              <p>有人分享了一個打錯的活動連結。代碼格式正確，卻從未建立。Redis 找不到，資料庫也查無資料，服務回傳 404。若只快取成功的結果，下一位訪客又會走完同一條路。這就是快取穿透。</p>
+              <div class="case-demo" data-comparison>
+                <h4>十秒內依序收到 100 次查詢，資料庫要查幾次？</h4>
+                <div class="btn-row" role="group" aria-label="十秒內依序收到 100 次查詢，資料庫要查幾次？">
+                  <button type="button" class="btn primary" aria-pressed="true" aria-controls="penetration-0">同一代碼</button>
+                  <button type="button" class="btn" aria-pressed="false" aria-controls="penetration-1">同一代碼＋空值快取</button>
+                  <button type="button" class="btn" aria-pressed="false" aria-controls="penetration-2">不同代碼＋空值快取</button>
+                </div>
+                <div aria-live="polite">
+                  <div class="case-result" id="penetration-0">
+                    <strong>資料庫查詢 100 次</strong>
+                    <p>只快取有效網址。每次都查無資料，Redis 始終沒有這個鍵。</p>
+                  </div>
+                  <div class="case-result" id="penetration-1" hidden>
+                    <strong>資料庫查詢 1 次</strong>
+                    <p>第一次查無資料後，把 NOT_FOUND 存入 Redis 30 秒。接下來 99 次都能直接回覆 404。</p>
+                  </div>
+                  <div class="case-result" id="penetration-2" hidden>
+                    <strong>資料庫查詢 100 次</strong>
+                    <p>100 個不存在的代碼各查一次。每次都是新鍵，之前存的 NOT_FOUND 都幫不上忙。</p>
+                  </div>
+                </div>
+              </div>
+              <h4>重複查同一個代碼：空值快取（Negative Caching）</h4>
+              <p>用短 TTL 暫存「確認不存在」。資料庫逾時代表結果未知，不能當成查無資料。若稍後建立這個代碼，記得清除舊的 NOT_FOUND，避免新連結暫時無法使用。</p>
+              <h4>每次都換代碼：布隆過濾器（Bloom Filter）</h4>
+              <p>先把所有有效代碼加入過濾器。查詢時，若結果是「一定不在集合」，就能略過資料庫。若是「可能在集合」，仍要查快取或資料庫，因為可能誤判。新代碼要在啟用前加入。若無法確認清單完整，就回到原本的查詢流程。</p>
+              <h4>先擋掉不必要的流量</h4>
+              <p>先檢查代碼長度與格式，再對異常高頻的請求限流。限制空值快取的容量，避免大量無效代碼擠掉熱門資料。</p>
+              <h4>如何驗證？</h4>
+              <p>分別測試重複代碼與不同代碼，比較回傳 404 的請求中有多少次真的查了資料庫。再建立一個剛才查無資料的代碼，確認它能立即轉址。</p>
+              <h4>穿透、擊穿、雪崩怎麼分？</h4>
+              <p>穿透是資料庫也查不到。擊穿是熱門資料存在，但快取失效時很多人同時回源。雪崩是大量鍵同時失效或整層快取不可用，讓回源流量突然暴增。</p>
+              <p>延伸閱讀：<a href="https://cloud.google.com/cdn/docs/using-negative-caching" target="_blank" rel="noopener">Google Cloud CDN：快取 404 回應</a>、<a href="https://redis.io/docs/latest/develop/data-types/probabilistic/bloom-filter/" target="_blank" rel="noopener">Redis：Bloom Filter</a></p>
+            </div>
+          </details>
+        </div>
+      </div>
+      <div class="section reveal" id="s8-2">
+        <h3>快取完全失效，資料庫撐得住嗎？</h3>
+        <p>尖峰每秒 10,000 次讀取，平常命中率 95%，資料庫每秒處理 500 次。若快取中斷，全部回源就變成每秒 10,000 次，等於平常的 20 倍。假設資料庫每秒只能負擔 2,000 次讀取，還有 8,000 次必須由其他方式處理。</p>
+        <p>保留資源給驗票和訂房確認。推薦清單可以先隱藏，允許短暫落後的公開介紹可以提供最近一次成功的副本。快取恢復後先載入熱門資料，再逐步恢復流量，避免空快取立刻再次打滿資料庫。</p>
+        <div class="card"><p><strong>練習：</strong> 一萬人同時掃同一個代碼，Redis 命中率接近 100%，其中一台卻過載。加十台分片就能解決嗎？</p>
+        <details><summary>查看解析</summary><p> 同一個鍵通常仍由一個分片負責。可把讀取分散到多個副本鍵，或先用應用程式內快取接住重複請求。兩種做法都要把所有副本納入更新流程。</p></details></div>
+        <div class="card">
+          <div class="card-head"><h4>資料庫每秒最多承受 2,000 次讀取</h4></div>
+          <div class="slider-field"><label for="healthy">目前命中率<output id="healthy-value" for="healthy"></output></label><input type="range" min="0" max="100" id="healthy" value="95"></div>
+          <div class="stat" style="margin-top:14px" aria-live="polite" id="capacity"></div>
+        </div>
+      </div>
+      <label class="done-check"><input type="checkbox" name="ch7"> 我讀完第 8 章了</label>
+    </section>
+    <section class="chapter" id="ch9">
+      <h2><span class="num" style="background:var(--blue)">9</span>如何判斷快取真的有效？</h2>
+      <p class="lead">先記錄沒有快取的基準，再用相近的流量、資料分布和時間區間比較。把命中、未命中與快取錯誤分開記錄，才能區分容量不足與服務故障。</p>
+      <div class="section reveal" id="s9-1">
+        <h3>從指標做決定</h3>
+        <div class="table-wrap"><table>
+          <thead><tr><th>指標</th><th>怎麼量</th><th>看到異常先查什麼</th></tr></thead>
+          <tbody>
+            <tr><td>命中率與未命中率</td><td>命中次數除以命中與未命中次數總和，未命中率則用未命中次數當分子</td><td>新版本是否改了鍵格式？是否剛重啟？另看逾時與錯誤</td></tr>
+            <tr><td>回源量與成本</td><td>比較每秒查詢數（QPS）、來源站頻寬和新增快取費用</td><td>省下的查詢是否原本就很便宜？回填或重試是否額外增加流量？</td></tr>
+            <tr><td>回應時間</td><td>分開看命中、未命中與整體的 p50、p95、p99</td><td>快取本身變慢，還是未命中時卡在資料庫？</td></tr>
+            <tr><td>記憶體與淘汰率</td><td>看已用容量、每秒容量淘汰次數，另記正常到期數</td><td>熱門資料放不下，還是大量一次性查詢擠掉熱門項目？</td></tr>
+            <tr><td>熱門鍵與分片</td><td>比較各分片的流量、CPU、網路與熱門鍵占比</td><td>全站平均值是否掩蓋單一分片過載？</td></tr>
+            <tr><td>新鮮度與可靠性</td><td>抽樣比對來源版本、記錄更新到各層生效的時間、逾時率與失敗率</td><td>是否有漏送事件、舊值回填或大量降級回源？</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <div class="section reveal" id="s9-2">
+        <h3>平均很快，為什麼還有人覺得慢？</h3>
+        <p>假設 100 次請求中有 90 次耗時 1 ms，另外 10 次耗時 21 ms。平均是 3 ms。把耗時從小排到大，第 95 筆仍要 21 ms，這就是此例的第 95 百分位（p95）。若目標是 p95 低於 10 ms，還要改善未命中路徑或提高命中率。</p>
+        <div class="card"><p><strong>練習：</strong> 昨天每秒 1,000 次請求，命中率 90%。今天每秒 5,000 次，命中率提高到 96%。資料庫比較輕鬆嗎？</p>
+        <details><summary>查看解析</summary><p> 假設每次未命中都查一次資料庫，昨天每秒 100 次，今天每秒 200 次。即使命中率提高，回源量仍翻倍。容量規劃要看實際請求量。</p></details></div>
+      </div>
+      <label class="done-check"><input type="checkbox" name="ch8"> 我讀完第 9 章了</label>
+    </section>
+    <section class="chapter" id="ch10">
+      <h2><span class="num" style="background:var(--green)">10</span>三個系統設計案例</h2>
+      <p class="lead">以下是設計練習。產品文件用來確認使用者會遇到的情境。快取架構、資料庫操作和參數是本例的設計選擇，並未查證為 YouTube、Bitly 或 Airbnb 的內部實作。三個案例分別探討如何減少熱門影片的重複回源、更新快取，以及避免超賣。</p>
+      <div class="section reveal" id="s10-1">
+        <h3>YouTube 類型的影音服務：一支影片突然爆紅</h3>
+        <p>一支影片被分享到熱門社群，一萬人幾乎同時點開。播放器每四秒下載一個片段，平均每秒就有 2,500 次片段請求。大家都從頭看，難道存放原始片段的伺服器（來源站）得把開頭那幾秒傳一萬次嗎？</p>
+        <h4>同一段影片，誰需要重新下載？</h4>
+        <p><strong>小美第一次播放</strong>　瀏覽器裡沒有這個片段，就向附近的內容傳遞網路（CDN）節點請求。節點也找不到，這叫「快取未命中」。它向來源站取得片段，傳給小美，並留下副本。</p>
+        <p><strong>小明接著播放</strong>　小明連到同一個節點，請求相同版本、相同畫質的第一段。這次「快取命中」，節點直接把副本傳給小明，來源站不用再傳一次。</p>
+        <p><strong>小美倒回開頭</strong>　如果瀏覽器還保留可用的片段，小美就能直接重播，連 CDN 都不用再問。</p>
+          <figure class="diagram">
+            <svg viewBox="0 0 320 326" role="img">
+              <title>小明播放第一段時，誰提供影片？</title>
+              <desc>小明按下播放。瀏覽器沒有第一段。向附近的 CDN 節點請求，節點有可用的片段嗎？有，快取命中，直接傳送副本，不用回源。沒有，快取未命中，向來源站取片段，傳給小明並快取。</desc>
+              <g class="dg-node" data-k="start"><rect class="dg-box" x="23" y="4" width="274" height="60" rx="12"/>
+              <text class="dg-text" x="160" y="23">小明按下播放</text>
+              <text class="dg-sub" x="160" y="46">瀏覽器沒有第一段</text>
+              </g>
+              <path class="dg-edge" d="M160 64V80"/>
+              <path class="dg-arrow" d="M160 87l-5 -8h10Z"/>
+              <g class="dg-node" data-k="check"><rect class="decision" x="23" y="88" width="274" height="62" rx="12"/>
+              <text class="dg-sub" x="160" y="107">向附近的 CDN 節點請求</text>
+              <text class="dg-text" x="160" y="131">節點有可用的片段嗎？</text>
+              </g>
+              <path class="dg-edge" d="M160 150V166M80 206V166H240V206"/>
+              <text class="dg-label" x="80" y="185">有</text>
+              <path class="dg-arrow" d="M80 213l-5 -8h10Z"/>
+              <g class="dg-node" data-k="left"><rect class="dg-box" x="5" y="214" width="150" height="106" rx="12"/>
+              <text class="dg-sub" x="80" y="235">快取命中</text>
+              <text class="dg-sub" x="80" y="257">直接傳送副本</text>
+              <path d="M20 277h120" stroke="var(--separator)"/>
+              <text class="dg-text" x="80" y="298">不用回源</text>
+              </g>
+              <text class="dg-label" x="240" y="185">沒有</text>
+              <path class="dg-arrow" d="M240 213l-5 -8h10Z"/>
+              <g class="dg-node" data-k="right"><rect class="dg-box" x="165" y="214" width="150" height="106" rx="12"/>
+              <text class="dg-sub" x="240" y="235">快取未命中</text>
+              <text class="dg-sub" x="240" y="257">向來源站取片段</text>
+              <path d="M180 277h120" stroke="var(--separator)"/>
+              <text class="dg-text" x="240" y="298">傳給小明並快取</text>
+              </g>
+            </svg>
+            <figcaption>同一個節點存好第一段後，下一位請求相同片段的觀眾就能直接使用副本。</figcaption>
+          </figure>
+        <h4>如果一萬人同時按下播放呢？</h4>
+        <p>第一份副本還沒存好時，後面的請求也可能全部未命中，一起湧向來源站，造成快取擊穿（Cache Stampede）。CDN 節點可以把同一片段的請求合併，只讓第一個請求回源，其他人共用這次取得的內容。</p>
+        <p><strong>標題也會爆紅</strong>　每個人開啟播放頁都要讀同一個標題。應用服務先查 Redis，未命中才讀資料庫。若大量查詢集中在同一個鍵，就形成熱門鍵（Hot Key）。可以在各台應用伺服器短暫保存標題，分攤 Redis 的負載。</p>
+        <p><strong>快取要留多久？</strong>　假設重新剪輯會換新網址，舊版片段可以快取一天。標題可能隨時修改，可以先快取一分鐘，修改時主動清除。觀看次數變化更快，若允許顯示值落後十秒，就每十秒彙整一次。這些時間都是本例的設計假設。</p>
+        <details class="card">
+          <summary>進階追問｜影片突然改為私人，CDN 還能送出片段嗎？</summary>
+          <p>如果要立即撤銷觀看權限，每次請求新片段都要先核對最新權限。即使 CDN 有副本，也不能把片段送給未受邀的觀眾。只清除副本仍可能讓持有有效簽署網址的人重新取得片段。已下載的內容則無法收回。</p>
+          <p>延伸閱讀：<a href="https://support.google.com/youtube/answer/77272?hl=en" target="_blank" rel="noopener">YouTube：私人影片的觀看限制</a>、<a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-signed-urls.html" target="_blank" rel="noopener">Amazon CloudFront：簽署網址的到期時間</a></p>
+        </details>
+      </div>
+      <div class="section reveal" id="s10-2">
+        <h3>QR Code 轉址：活動現場突然改入口</h3>
+        <p>活動海報已經印好了。大家掃同一個 QR Code，手機就會開啟 A 門的地圖。突然，主辦方把入口改到 B 門。海報不用重印，因為 QR Code 指向的是轉址服務，由服務決定要開哪張地圖。</p>
+        <p>開場時，數千人接連掃碼。為了避免每次都查資料庫，轉址服務把第一次查到的 A 門網址暫存在 Redis。接下來掃碼的人都能直接用這份副本。問題是，主辦方改了資料庫，Redis 裡的網址還是 A 門。</p>
+        <h4>改入口時，怎麼讓舊網址失效？</h4>
+        <p><strong>主動失效（Invalidation）</strong>　改入口時，先把 B 門網址寫入資料庫，再刪除 Redis 裡的 A 門網址。下一次掃碼時，服務找不到快取，就會查資料庫，帶訪客去 B 門，並把新網址存回 Redis。</p>
+        <p><strong>存活時間（TTL）</strong>　每次把網址存進 Redis 時，設定這份副本能用多久。假設 TTL 是 60 秒，即使刪除失敗，從寫入算起滿 60 秒，舊網址也會失效。一般讀取不會重新倒數。</p>
+        <p><strong>為什麼兩個都要用？</strong>　只靠 TTL，訪客可能要等到舊網址到期才會走對門。只靠刪除，一旦刪除失敗，舊網址可能一直留著。兩者一起用，通常下一次掃碼就能走對門，刪除失敗時還有到期機制。</p>
+        <details class="card">
+          <summary>進階追問｜改門後，能保證下一個人一定走對嗎？</summary>
+          <p>不能。假設第 20 秒改門並成功刪除快取。仍可能有一筆查詢在改門前讀到 A 門，直到第 25 秒才把 A 門存回 Redis。這次寫入會重新倒數 60 秒，舊網址可能留到第 85 秒。</p>
+          <p>如果連一位訪客都不能走錯，這筆資料又很小，可以每次直接讀主資料庫。若要比對版本，也要從主資料庫等可靠來源取得最新版號，單看 Redis 裡的版號無法判斷。</p>
+          <p>這裡假設 QR Code 一直有效，且每次掃碼都會到達轉址服務。實作時可用 302 搭配 Cache-Control: no-store，避免瀏覽器保存這次轉址。若代碼可停用或到期，還要核對有效性，無法確認就暫停轉址。</p>
+          <figure class="diagram">
+            <svg viewBox="0 0 320 326" role="img">
+              <title>改到 B 門後，下一次掃碼會去哪裡？</title>
+              <desc>主辦方把資料庫改成 B 門。接著嘗試刪除 Redis 的舊網址。訪客掃碼時，Redis 還有 A 門網址嗎？沒有，已刪除或已到期，查資料庫並快取 B，前往 B 門。有，刪除失敗且未到期，仍讀到舊網址，前往 A 門。</desc>
+              <g class="dg-node" data-k="start"><rect class="dg-box" x="23" y="4" width="274" height="60" rx="12"/>
+              <text class="dg-text" x="160" y="23">主辦方把資料庫改成 B 門</text>
+              <text class="dg-sub" x="160" y="46">接著嘗試刪除 Redis 的舊網址</text>
+              </g>
+              <path class="dg-edge" d="M160 64V80"/>
+              <path class="dg-arrow" d="M160 87l-5 -8h10Z"/>
+              <g class="dg-node" data-k="check"><rect class="decision" x="23" y="88" width="274" height="62" rx="12"/>
+              <text class="dg-sub" x="160" y="107">訪客掃碼時</text>
+              <text class="dg-text" x="160" y="131">Redis 還有 A 門網址嗎？</text>
+              </g>
+              <path class="dg-edge" d="M160 150V166M80 206V166H240V206"/>
+              <text class="dg-label" x="80" y="185">沒有</text>
+              <path class="dg-arrow" d="M80 213l-5 -8h10Z"/>
+              <g class="dg-node" data-k="left"><rect class="dg-box" x="5" y="214" width="150" height="106" rx="12"/>
+              <text class="dg-sub" x="80" y="235">已刪除或已到期</text>
+              <text class="dg-sub" x="80" y="257">查資料庫並快取 B</text>
+              <path d="M20 277h120" stroke="var(--separator)"/>
+              <text class="dg-text" x="80" y="298">前往 B 門</text>
+              </g>
+              <text class="dg-label" x="240" y="185">有</text>
+              <path class="dg-arrow" d="M240 213l-5 -8h10Z"/>
+              <g class="dg-node" data-k="right"><rect class="dg-box" x="165" y="214" width="150" height="106" rx="12"/>
+              <text class="dg-sub" x="240" y="235">刪除失敗且未到期</text>
+              <text class="dg-sub" x="240" y="257">仍讀到舊網址</text>
+              <path d="M180 277h120" stroke="var(--separator)"/>
+              <text class="dg-text" x="240" y="298">前往 A 門</text>
+              </g>
+            </svg>
+            <figcaption>假設沒有其他寫入。舊網址到期後，再掃碼就會走左邊。</figcaption>
+          </figure>
+        </details>
+        <p>延伸閱讀：<a href="https://support.bitly.com/hc/en-us/articles/360056593951-What-is-a-redirect" target="_blank" rel="noopener">Bitly：修改 QR Code 目的網址</a></p>
+      </div>
+      <div class="section reveal" id="s10-3">
+        <h3>Airbnb 類型的訂房服務：兩人搶最後一間房</h3>
+        <p>甲和乙同時搜尋 1 月 1 日的住宿，都看到「只剩 1 間」。甲先按下確認，乙晚了一秒。乙的畫面還顯示有房，訂房服務該接受他的訂單嗎？</p>
+        <p>熱門日期有很多人查詢相同的房源。把搜尋結果暫存在 Redis，可以減少資料庫重複查詢。但即使每次搜尋都讀資料庫，兩人也可能在任何一方下訂前都看到最後一間房。</p>
+        <h4>怎麼讓兩人都能查到房，卻只賣出一間？</h4>
+        <p><strong>搜尋時用快取</strong>　相同地區、日期、人數和篩選條件的查詢可以共用搜尋結果。設定較短的 TTL，讓旅客少看到已經售完的房源。</p>
+        <p><strong>確認時由資料庫扣房</strong>　把「還有空房才扣一間」寫成一次資料庫操作，稱為條件式更新。甲先扣到房，庫存從 1 變成 0，保留紀錄也一起提交。輪到乙時，庫存已經是 0，服務就回覆「已售完」。</p>
+        <p><strong>為什麼只清除快取還不夠？</strong>　甲訂房後清除快取，能讓下一次搜尋看到最新空房數，但乙早已開啟搜尋頁。即使乙看到舊畫面，資料庫仍能擋下第二張訂單。</p>
+        <details class="card">
+          <summary>進階追問｜兩人同時按下確認，資料庫怎麼決定誰訂得到？</summary>
+        <p>假設同一房型、同一天只有一筆庫存。若甲乙各自讀到 1，在程式裡減 1 再寫回，兩人都會寫入 0，也都可能建單。最後庫存看似正確，卻多賣了一間。</p>
+        <p>以下用 PostgreSQL 的 Read Committed 隔離層級示範。先建立庫存，再讓兩筆交易各自執行相同的 UPDATE。</p>
+        <pre><code>CREATE TABLE inventory (
+  room_type bigint NOT NULL,
+  stay_date date NOT NULL,
+  remaining integer NOT NULL CHECK (remaining &gt;= 0),
+  PRIMARY KEY (room_type, stay_date)
+);
+INSERT INTO inventory VALUES (42, DATE &#x27;2027-01-01&#x27;, 1);</code></pre>
+        <pre><code>UPDATE inventory
+SET remaining = remaining - 1
+WHERE room_type = 42
+  AND stay_date = DATE &#x27;2027-01-01&#x27;
+  AND remaining &gt; 0
+RETURNING remaining;</code></pre>
+        <p>假設甲先鎖住庫存列。甲收到一列結果，數值 0 代表扣完後剩零間。甲在同一筆交易建立保留紀錄並提交。乙等待甲提交後，資料庫重新檢查條件，乙收到零列結果，不能建單。若甲回滾，乙仍有機會扣到房。</p>
+        <p><strong>多晚預訂與付款</strong>　同一筆交易要扣到所有晚數，任一晚失敗就全部回滾。付款耗時時，可先提交有期限的保留，再向付款系統核對結果。付款回呼和逾時釋放都要檢查保留狀態，避免重複處理。</p>
+          <figure class="diagram">
+            <svg viewBox="0 0 320 326" role="img">
+              <title>只剩一間房，誰訂得到？</title>
+              <desc>甲和乙都看到「剩 1 間」。甲先按確認，乙緊接著按。資料庫執行條件式更新，還有房可以扣嗎？有，甲扣到最後一間，保留紀錄提交成功，甲訂房成功。沒有，乙扣不到房，不建立第二張訂單，乙看到已售完。</desc>
+              <g class="dg-node" data-k="start"><rect class="dg-box" x="23" y="4" width="274" height="60" rx="12"/>
+              <text class="dg-text" x="160" y="23">甲和乙都看到「剩 1 間」</text>
+              <text class="dg-sub" x="160" y="46">甲先按確認，乙緊接著按</text>
+              </g>
+              <path class="dg-edge" d="M160 64V80"/>
+              <path class="dg-arrow" d="M160 87l-5 -8h10Z"/>
+              <g class="dg-node" data-k="check"><rect class="decision" x="23" y="88" width="274" height="62" rx="12"/>
+              <text class="dg-sub" x="160" y="107">資料庫執行條件式更新</text>
+              <text class="dg-text" x="160" y="131">還有房可以扣嗎？</text>
+              </g>
+              <path class="dg-edge" d="M160 150V166M80 206V166H240V206"/>
+              <text class="dg-label" x="80" y="185">有</text>
+              <path class="dg-arrow" d="M80 213l-5 -8h10Z"/>
+              <g class="dg-node" data-k="left"><rect class="dg-box" x="5" y="214" width="150" height="106" rx="12"/>
+              <text class="dg-sub" x="80" y="235">甲扣到最後一間</text>
+              <text class="dg-sub" x="80" y="257">保留紀錄提交成功</text>
+              <path d="M20 277h120" stroke="var(--separator)"/>
+              <text class="dg-text" x="80" y="298">甲訂房成功</text>
+              </g>
+              <text class="dg-label" x="240" y="185">沒有</text>
+              <path class="dg-arrow" d="M240 213l-5 -8h10Z"/>
+              <g class="dg-node" data-k="right"><rect class="dg-box" x="165" y="214" width="150" height="106" rx="12"/>
+              <text class="dg-sub" x="240" y="235">乙扣不到房</text>
+              <text class="dg-sub" x="240" y="257">不建立第二張訂單</text>
+              <path d="M180 277h120" stroke="var(--separator)"/>
+              <text class="dg-text" x="240" y="298">乙看到已售完</text>
+              </g>
+            </svg>
+            <figcaption>假設甲先取得庫存並提交。乙的畫面即使還顯示有房，也無法重複預訂。</figcaption>
+          </figure>
+        </details>
+        <p>延伸閱讀：<a href="https://www.airbnb.com/help/article/3593" target="_blank" rel="noopener">Airbnb：入住日期與可訂狀態</a>、<a href="https://www.postgresql.org/docs/current/transaction-iso.html" target="_blank" rel="noopener">PostgreSQL：並行更新與交易隔離</a></p>
+      </div>
+        <div class="card"><p><strong>練習：</strong> 熱門影片同時開播、掃碼改入口、搶最後一間房，三個案例各要解決什麼問題？</p>
+        <details><summary>查看解析</summary><p>熱門影片要減少重複下載，用 CDN 共用片段，未命中時合併相同請求。掃碼要讓舊網址失效，用主動刪除搭配 TTL。訂房要避免超賣，由資料庫有條件地扣減庫存。</p></details></div>
+      <label class="done-check"><input type="checkbox" name="ch9"> 我讀完第 10 章了</label>
+    </section>
+    <section class="chapter" id="ch11">
+      <h2><span class="num" style="background:var(--indigo)">11</span>面試時怎麼說明快取設計？</h2>
+      <p class="lead">拿到題目時先說出假設，再說明哪些量測結果會讓你改變設計。用掃碼服務練習以下七步，每一步都要能回答追問。</p>
+      <div class="section reveal" id="s11-1">
+        <h3>七步回答法</h3>
+        <p>本節參考<a href="https://www.hellointerview.com/learn/system-design/core-concepts/caching" target="_blank" rel="noopener">Hello Interview 的快取面試指南</a>與<a href="https://aws.amazon.com/builders-library/caching-challenges-and-strategies/" target="_blank" rel="noopener">Amazon Builders’ Library 的快取設計實務</a>，將面試回答整理成七步。Hello Interview 提出五步架構，本節另外拆解讀寫流程，並加入成效驗證。</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>步驟</th><th>面試官可能追問</th><th>掃碼服務的回答重點</th></tr></thead>
+          <tbody>
+            <tr><td>1. 找瓶頸</td><td>哪條路徑慢？尖峰每秒幾次？</td><td>看轉址 p95、讀寫比例、資料庫 QPS 和熱門代碼分布</td></tr>
+            <tr><td>2. 選資料</td><td>哪些結果可重建？哪些必須最新？</td><td>快取代碼與目的網址的對照，停用狀態另行核對</td></tr>
+            <tr><td>3. 選位置</td><td>為何不只放在單台機器？</td><td>Redis 讓多台服務共用，證實有熱門鍵後再加應用程式內快取</td></tr>
+            <tr><td>4. 說明讀寫</td><td>第一次讀、再次讀、修改時各做什麼？</td><td>旁路讀取，未命中才回填，寫入資料庫後清除舊鍵</td></tr>
+            <tr><td>5. 設計過期與淘汰策略</td><td>舊資料能留多久？空間滿了先移除誰？</td><td>用 TTL 限制副本壽命，刪鍵失敗就重試，回填時核對版本。空間不足時，LRU 優先淘汰最久沒用的資料，LFU 優先淘汰較少用的資料</td></tr>
+            <tr><td>6. 處理故障</td><td>同時過期、單鍵過熱或整層失效呢？</td><td>合併同鍵查詢、分散熱門讀取、限制回源與降級</td></tr>
+            <tr><td>7. 驗證效果</td><td>哪些數字能證明值得維護？</td><td>比較 p95、命中率、回源量、淘汰率、分片流量和舊網址比例</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <div class="section reveal" id="s11-2">
+        <h3>一分鐘示範回答</h3>
+        <p>假設活動尖峰每秒有一萬次掃碼，大部分都指向同幾張海報，網址很少改。我會先確認轉址延遲是否花在重複查詢，再把代碼對應的目的網址放到共用 Redis。若對照查詢命中率達 95%，每秒約有 500 次需要查資料庫，額外的有效性檢查另計。</p>
+        <p>每次先查 Redis，未命中才讀資料庫並回填。改址時先提交交易，再刪除副本並設定失效重試，TTL 用來限制漏刪的影響。活動熱門入口會隨時段改變，空間不足時，我會先用 LRU 淘汰最久沒被掃描的代碼副本。停用代碼要另外確認有效性。若同一張海報讓一台 Redis 過載，我會加短效本機快取或分散副本鍵，並同步清除所有副本。</p>
+        <p>活動開始時合併同一代碼的查詢。Redis 故障時限制回源流量，優先保留有效性檢查。最後比較尖峰 p95、資料庫 QPS、熱門分片負載、淘汰率與舊網址比例，確認加速沒有犧牲正確性。</p>
+        <div class="card"><p><strong>練習：</strong> 如果主辦方說每張票都是一次性代碼，剛才的設計要改哪裡？</p>
+        <details><summary>查看解析</summary><p> 每個代碼只驗一次，重用機會低。優先確保交易能防止重複核銷，改為快取多人共用的活動介紹或場地資訊。先重新確認瓶頸，再決定是否需要 Redis。</p></details></div>
+      </div>
+      <label class="done-check"><input type="checkbox" name="ch10"> 我讀完第 11 章了</label>
+    </section>
+    <section class="chapter" id="ch12">
+      <h2><span class="num" style="background:var(--purple)">12</span>關鍵結論與自我測驗</h2>
+      <div class="section reveal takeaways" id="takeaways"></div>
+      <div class="section reveal">
+        <h3>自我測驗</h3>
+      <div class="card">
+        <div class="card-head"><h4>答對幾題？</h4><span class="score" id="score"></span><button class="btn ghost" id="retry">重新作答</button></div>
+        <div class="q-list" id="questions"></div>
+      </div>
+      </div>
+      <label class="done-check"><input type="checkbox" name="ch11"> 我讀完第 12 章了</label>
+    </section>
+  </main>
+</div>
+<script src="../assets/app.js"></script>
+<script>
+  const byId = id => document.getElementById(id);
+  function updateReuse() {
+    const distinct = byId('distinct').valueAsNumber;
+    byId('codes').textContent = distinct.toLocaleString('zh-TW');
+    byId('reads').textContent = distinct.toLocaleString('zh-TW') + ' 次';
+    byId('saved').textContent = (1000 - distinct) + ' 次';
+  }
+  byId('distinct').oninput = updateReuse;
+  updateReuse();
+
+  const layerButtons = document.querySelectorAll('#hit-layer button');
+  const sequence = byId('request-sequence');
+  const participants = [
+    ['瀏覽器', '用戶端', 'Browser'],
+    ['CDN', '台北', '台北 · Edge'],
+    ['來源站', '東京', '東京 · Origin'],
+    ['Redis', '共用', '共用快取'],
+    ['資料庫', 'DB', 'Database']
+  ];
+  const lookupExplanations = [
+    '同一位訪客再次開啟商品頁。瀏覽器的副本仍有效，因此沒有送出 HTTP 請求。',
+    '訪客乙：台北 CDN 已保存商品頁，直接回傳給乙的瀏覽器。這次有網路請求，但沒有跨海連到東京。',
+    '台北節點沒有副本，必須向東京回源。來源站從自己的記憶體取得商品資料，產生網頁，不必查 Redis。',
+    '請求到達東京，應用程式在自己的記憶體中找不到資料，改從 Redis 取得商品資料。資料庫沒有收到查詢。',
+    '訪客甲：台北節點還沒有商品頁，向東京回源。來源站查完資料庫後產生網頁，台北節點保存一份再回傳給甲。現在選「CDN」，看看訪客乙的請求。'
+  ];
+
+  // 同一欄代表本機操作，跨欄的實線和虛線分別代表請求與回應。
+  function requestSteps(stop) {
+    const steps = [];
+    const send = (from, to, label, short) => steps.push({from, to, label, short});
+    const local = (at, label, short) => send(at, at, label, short);
+    if (stop === 0) {
+      local(0, '瀏覽器快取命中', '本機命中');
+      local(0, '顯示商品頁', '顯示網頁');
+      return steps;
+    }
+    send(0, 1, 'GET /products/42', 'GET');
+    if (stop === 1) {
+      local(1, 'CDN 命中', '命中');
+    } else {
+      local(1, 'CDN 未命中', '未命中');
+      send(1, 2, 'GET /products/42', '回源');
+      if (stop === 2) {
+        local(2, '程式內快取命中', '本機命中');
+      } else {
+        local(2, '程式內快取未命中', '未命中');
+        send(2, 3, 'GET product:42', '查快取');
+        if (stop === 3) {
+          send(3, 2, '命中，回傳商品資料', '命中');
+        } else {
+          send(3, 2, '未命中', '未命中');
+          send(2, 4, '查詢商品 42', '查詢商品 42');
+          send(4, 2, '回傳商品資料', '商品資料');
+          send(2, 3, 'SET product:42', '回填');
+          send(3, 2, '寫入成功', '成功');
+        }
+        local(2, '回填程式內快取', '存副本');
+      }
+      send(2, 1, '200 OK · 商品頁', '商品頁');
+      local(1, 'CDN 保存副本', '存副本');
+    }
+    send(1, 0, '200 OK · 商品頁', '商品頁');
+    local(0, '顯示商品頁', '顯示網頁');
+    return steps;
+  }
+
+  let selectedLayer = 4;
+  function drawLookup() {
+    const stop = selectedLayer;
+    const steps = requestSteps(stop);
+    const width = Math.max(300, sequence.clientWidth);
+    const compact = width < 690;
+    const lane = width / participants.length;
+    const x = i => (i + 0.5) * lane;
+    const height = 65 + steps.length * 34;
+    sequence.classList.toggle('compact', compact);
+    sequence.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+    const body = byId('sequence-body');
+    body.replaceChildren();
+    function svg(parent, tag, attributes, text) {
+      const element = document.createElementNS(sequence.namespaceURI, tag);
+      for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+      if (text) element.textContent = text;
+      parent.append(element);
+      return element;
+    }
+    participants.forEach(([name, short, sub], i) => {
+      const state = i === stop ? 'hl-ok' : i > stop ? 'unused' : 'hl';
+      const g = svg(body, 'g', {class:'dg-node ' + state, 'data-k':i});
+      svg(g, 'line', {class:'life', x1:x(i), x2:x(i), y1:48, y2:height - 4});
+      svg(g, 'rect', {class:'dg-box', x:i*lane + 3, y:3, width:lane - 6, height:45, rx:8});
+      svg(g, 'text', {class:'dg-text', x:x(i), y:18}, name);
+      svg(g, 'text', {class:'dg-sub', x:x(i), y:34}, i > stop ? '未參與' : compact ? short : sub);
+    });
+    const description = [];
+    steps.forEach(({from, to, label, short}, i) => {
+      const y = 76 + i * 34;
+      const middle = (x(from) + x(to)) / 2;
+      const local = from === to;
+      const kind = from < to ? 'request' : 'reply';
+      if (local) {
+        const w = Math.min(lane - 4, compact ? 84 : 150);
+        svg(body, 'rect', {class:'local', x:middle - w/2, y:y-12, width:w, height:24, rx:6});
+      } else {
+        svg(body, 'line', {class:'dg-edge ' + kind, x1:x(from), x2:x(to), y1:y+7, y2:y+7,
+          'marker-end':'url(#seq-' + kind + ')'});
+      }
+      svg(body, 'text', {class:local ? 'dg-sub' : 'dg-label', x:middle, y:local ? y : y-4}, compact ? short : label);
+      description.push(participants[from][0] + (local ? '：' : ' 到 ' + participants[to][0] + '：') + label);
+    });
+    byId('lookup-desc').textContent = description.join('。');
+    byId('lookup-explanation').textContent = lookupExplanations[stop];
+    layerButtons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === stop)));
+  }
+  layerButtons.forEach((button, i) => button.addEventListener('click', () => {
+    selectedLayer = i;
+    drawLookup();
+  }));
+  drawLookup();
+  new ResizeObserver(drawLookup).observe(sequence);
+
+  function bindSliders(ids, render) {
+    const inputs = ids.map(byId);
+    function update() {
+      const values = inputs.map(input => {
+        byId(input.id + '-value').textContent = input.value + (input.id === 'clock' ? ' 秒' : '%');
+        return input.valueAsNumber;
+      });
+      render(...values);
+    }
+    inputs.forEach(input => input.addEventListener('input', update));
+    update();
+  }
+  bindSliders(['local-hit', 'shared-hit'], (local, shared) => {
+    const redis = 100 * (100 - local);
+    const db = redis * (100 - shared) / 100;
+    byId('layers').textContent = '每秒查 Redis ' + redis + ' 次，查資料庫 ' + db +
+      ' 次。整體命中率 ' + (100 - db / 100).toFixed(2) + '%。';
+  });
+  bindSliders(['clock'], seconds => {
+    byId('freshness').textContent = seconds < 10 ? '資料庫和快取都是 A，掃碼前往 A。'
+      : seconds < 60 ? '資料庫已改為 B，快取仍回傳 A。距離過期還有 ' + (60 - seconds) + ' 秒。'
+      : 'A 已過期。這次掃碼會重新查詢，取得 B 並回填。';
+  });
+  bindSliders(['healthy'], hit => {
+    const reads = (100 - hit) * 100;
+    const gap = reads - 2000;
+    byId('capacity').textContent = '每秒回源 ' + reads + ' 次。' + (gap > 0
+      ? '超出容量 ' + gap + ' 次，必須限制回源或降級。'
+      : '剩餘容量為每秒 ' + (-gap) + ' 次。');
+  });
+
+  // 每一步呈現操作完成後的狀態，等讀者按下一步才繼續。
+  const flowSteps = [
+    { title: '準備掃碼', db: 'A', reads: 0,
+      text: '活動海報目前指向網址 A。按「下一步」，觀察主辦方改址前後，訪客各會看到哪個網址。' },
+    { title: '首次掃碼', route: 'miss', db: 'A', copy: 'A', reads: 1,
+      text: 'Redis 裡還沒有網址。掃碼服務查資料庫取得 A，把 A 存進 Redis，再帶訪客前往 A。' },
+    { title: '再次掃碼', route: 'hit', db: 'A', copy: 'A', reads: 1,
+      text: '第二位訪客掃同一張海報。Redis 已經有 A，服務直接回傳，資料庫查詢次數仍是 1。' },
+    { title: '主辦方改址', db: 'B', copy: 'A', reads: 1,
+      text: '主辦方把活動網址改成 B。這次只更新了資料庫，Redis 裡還留著 A。' },
+    { title: '命中舊資料', route: 'hit', db: 'B', copy: 'A', reads: 1,
+      text: '第三位訪客掃碼時，服務直接採用 Redis 裡的 A。雖然快取命中，訪客卻去了舊網址。' },
+    { title: '舊副本失效', db: 'B', reads: 1,
+      text: '系統收到改址通知，自動刪除 Redis 裡的 A。下次掃碼時，服務就會重新查詢資料庫。' },
+    { title: '取得新網址', route: 'miss', db: 'B', copy: 'B', reads: 2,
+      text: '第四位訪客掃碼，服務查到 B 並回填 Redis。四次掃碼只查了兩次資料庫，但改址後若沒及時清除副本，就可能把人帶錯地方。' }
+  ];
+  const nextFlow = byId('next-flow');
+  const lastStep = flowSteps.length - 1;
+  byId('flow-progress').max = lastStep;
+  let stepIndex = 0;
+
+  function renderFlow() {
+    const step = flowSteps[stepIndex];
+    byId('origin').textContent = '網址 ' + step.db;
+    byId('copy').textContent = step.copy ? '網址 ' + step.copy : '空';
+    const dbChanged = stepIndex > 0 && step.db !== flowSteps[stepIndex - 1].db;
+    byId('origin').parentElement.classList.toggle('good', dbChanged);
+    byId('copy').parentElement.classList.toggle('bad', step.route === 'hit' && step.copy !== step.db);
+    byId('db-reads').textContent = step.reads + ' 次';
+    for (const route of ['miss', 'hit']) {
+      byId(route + '-route').classList.toggle('active', step.route === route);
+    }
+    byId('destination').textContent = step.route ? '訪客前往網址 ' + step.copy
+      : stepIndex ? '等待下一位訪客掃碼' : '回傳網址給訪客';
+    byId('flow-step').textContent = stepIndex + ' / ' + lastStep + '　' + step.title;
+    byId('flow-progress').value = stepIndex;
+    byId('flow-caption').textContent = step.text;
+  }
+
+  nextFlow.onclick = () => {
+    stepIndex = stepIndex === lastStep ? 0 : stepIndex + 1;
+    nextFlow.textContent = stepIndex === lastStep ? '↻ 重新開始' : '下一步 →';
+    renderFlow();
+  };
+  renderFlow();
+
+  const modelUnits = {
+    'cache-ms': ' ms', 'db-ms': ' ms', rate: '%', traffic: ' QPS',
+    'db-limit': ' QPS', target: '%', 'budget-rate': '%'
+  };
+  const modelInputs = Object.keys(modelUnits).map(byId);
+  function estimate() {
+    for (const input of modelInputs) {
+      byId(input.id + '-out').textContent = input.valueAsNumber.toLocaleString('zh-TW') + modelUnits[input.id];
+    }
+    const rate = byId('rate').valueAsNumber;
+    const lookup = byId('cache-ms').valueAsNumber;
+    const db = byId('db-ms').valueAsNumber;
+    // 用百分之一毫秒計算，打平時不受浮點誤差影響。
+    const delta = rate * db - 100 * lookup;
+    byId('threshold').textContent = lookup > db ? '無法打平' : +(100 * lookup / db).toFixed(2) + '%';
+    byId('result').textContent = +(db - delta / 100).toFixed(2) + ' ms';
+    byId('saving').textContent = delta === 0 ? '打平' :
+      (delta > 0 ? '減少 ' : '增加 ') + +Math.abs(delta / db).toFixed(2) + '%';
+    byId('speed-note').textContent = lookup >= db ? '即使命中率達到 100%，查快取也不會更快。'
+      : delta > 0 ? '平均耗時已降低。再看下方的回源量是否符合預算。'
+      : '每次都要查快取，命中省下的時間還沒有超過這筆成本。';
+
+    const traffic = byId('traffic').valueAsNumber;
+    const allowed = byId('db-limit').valueAsNumber * byId('target').valueAsNumber / 100;
+    const reads = traffic * (100 - rate) / 100;
+    // 最低命中率向上取到小數點後兩位，避免低估所需比例。
+    const required = Math.max(0, Math.ceil((traffic - allowed) * 10000 / traffic) / 100);
+    byId('allowance').textContent = allowed.toLocaleString('zh-TW') + ' 次';
+    byId('required').textContent = required + '%';
+    byId('misses').textContent = reads.toLocaleString('zh-TW') + ' 次';
+    const throughput = byId('db-limit').valueAsNumber;
+    const headroom = 100 - byId('target').valueAsNumber;
+    const conclusion = required === 0
+      ? 'Even if every request misses the cache, we stay within our database read budget.'
+      : `Assuming one database read per cache miss, we need a cache hit rate of at least ${required}%.`;
+    byId('capacity-review').textContent =
+      `At peak, we expect ${traffic.toLocaleString('en-US')} reads per second. ` +
+      `Load tests show the database can sustain ${throughput.toLocaleString('en-US')} reads per second while meeting our latency target. ` +
+      `We’re reserving ${headroom}% headroom, leaving a budget of ${allowed.toLocaleString('en-US')} database reads per second. ` +
+      conclusion;
+    byId('budget-note').textContent = required === 0 ? '即使每次都回源，也在預算內。'
+      : reads > allowed ? '每秒超出預算 ' + (reads - allowed) + ' 次。'
+      : reads === allowed ? '剛好達到資料庫允許的讀取量。' : '每秒還能回源 ' + (allowed - reads) + ' 次。';
+  }
+  for (const input of modelInputs) {
+    input.oninput = () => {
+      if (input.id === 'budget-rate') byId('rate').value = input.value;
+      byId('budget-rate').value = byId('rate').value;
+      estimate();
+    };
+  }
+  byId('reset-model').onclick = () => {
+    for (const input of modelInputs) input.value = input.defaultValue;
+    estimate();
+  };
+  estimate();
+
+  const cache = new Map();
+  const form = byId('cache');
+  const capacity = 5;
+  const walkthrough = [
+    { text:'依序寫入 A 到 E，已經放滿五格。A 最久沒用，如果現在加入 F，A 就會被淘汰。先試著讀取 A，看看誰會移到最下方。' },
+    { key:'A', text:'讀到 A 的值 10。A 從最下方移到最上方，現在最久沒用的是 B。下一步加入 F，猜猜誰會離開？' },
+    { key:'F', value:'60', text:'F 是新鍵，快取已滿。最下方的 B 被淘汰，F 放到最上方。再讀取 B，還找得到嗎？' },
+    { key:'B', text:'找不到 B（Miss），所以順序不變。這裡只模擬快取本身，未命中時不會自動查資料庫。' },
+    { key:'C', value:'35', text:'C 已經在快取裡。把值從 30 改成 35，C 就會移到最上方。容量仍是五筆，這次沒有淘汰任何資料。' }
+  ];
+  let guideIndex = 0;
+
+  // 示範和自由操作共用同一套讀寫規則。Map 的第一筆是最久未用的項目。
+  function accessCache(key, value) {
+    const write = value !== undefined;
+    const exists = cache.has(key);
+    if (!write && !exists) return { action:'GET ' + key + ' · Miss', text:'未命中，快取中沒有 ' + key + '。順序不變。' };
+    const result = write ? value : cache.get(key);
+    cache.delete(key);
+    cache.set(key, result);
+    let evicted;
+    if (cache.size > capacity) {
+      evicted = cache.keys().next().value;
+      cache.delete(evicted);
+    }
+    const action = write ? 'PUT ' + key + ' = ' + result : 'GET ' + key + ' → ' + result + ' · Hit';
+    const text = !write ? '命中，讀到 ' + result + '。' : exists ? '更新既有資料，容量不變。' : '新增一筆資料。';
+    return {action, evicted, text:text + key + ' 現在位於最上方。' + (evicted ? '已淘汰 ' + evicted + '。' : '')};
+  }
+
+  function drawCache(title, text, evicted) {
+    byId('count').textContent = '已用 ' + cache.size + ' / ' + capacity + ' 格';
+    byId('lru-used').value = cache.size;
+    byId('lru-title').textContent = title;
+    byId('lru-feedback').textContent = text;
+    byId('lru-evicted').textContent = evicted ? '已淘汰 ' + evicted + '（Evicted）' : '';
+    const rows = Array.from(cache).reverse().map(([key, value], i) => {
+      const row = document.createElement('li');
+      const entry = document.createElement('b');
+      entry.textContent = key + ' = ' + value;
+      const label = document.createElement('span');
+      if (i === 0) label.textContent = '最近使用 · MRU';
+      if (i === capacity - 1) {
+        label.textContent = '下一筆淘汰 · LRU';
+        row.className = 'candidate';
+      }
+      row.append(entry, label);
+      return row;
+    });
+    byId('entries').replaceChildren(...rows);
+  }
+
+  function recordAccess(result) {
+    SD.logTo(byId('history'), result.action + (result.evicted ? '，淘汰 ' + result.evicted : ''));
+  }
+
+  function showGuide(index) {
+    guideIndex = index;
+    cache.clear();
+    byId('history').replaceChildren();
+    Array.from('ABCDE').forEach((k,i) => cache.set(k, String((i+1)*10)));
+    SD.logTo(byId('history'), '依序寫入 A、B、C、D、E');
+    let result = {action:'快取已滿'};
+    for (const step of walkthrough.slice(1, index + 1)) {
+      result = accessCache(step.key, step.value);
+      recordAccess(result);
+    }
+    drawCache((index+1) + ' / ' + walkthrough.length + '　' + result.action, walkthrough[index].text, result.evicted);
+    byId('lru-prev').disabled = index === 0;
+    const next = walkthrough[index + 1];
+    byId('lru-next').textContent = next ? '下一步：' + (next.value ? '寫入 ' : '讀取 ') + next.key : '重新開始';
+  }
+  byId('lru-next').onclick = () => showGuide((guideIndex + 1) % walkthrough.length);
+  byId('lru-prev').onclick = () => showGuide(guideIndex - 1);
+
+  function switchCacheMode(free) {
+    form.hidden = !free;
+    byId('lru-navigation').hidden = free;
+    for (const button of [byId('lru-guide'), byId('lru-free')]) {
+      const selected = (button.id === 'lru-free') === free;
+      button.classList.toggle('primary', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    }
+    if (free) drawCache('自由操作', '沿用畫面上的資料。輸入鍵來讀取，或加上值來寫入。也可以清空後從第一筆開始。');
+    else showGuide(guideIndex);
+  }
+  byId('lru-free').onclick = () => switchCacheMode(true);
+  byId('lru-guide').onclick = () => switchCacheMode(false);
+  form.onreset = () => {
+    cache.clear();
+    byId('history').replaceChildren();
+    drawCache('快取已清空', '輸入鍵和值，再按「寫入 PUT」新增第一筆。');
+  };
+  form.onsubmit = event => {
+    event.preventDefault();
+    const key = form.elements.key.value.trim();
+    const write = event.submitter?.value === 'put';
+    const value = form.elements.value.value.trim();
+    if (!key || (write && !value)) return drawCache('請補上資料', '讀取需要鍵，寫入需要鍵和值。');
+    const result = accessCache(key, write ? value : undefined);
+    drawCache(result.action, result.text, result.evicted);
+    recordAccess(result);
+  };
+  showGuide(0);
+  // 每個故障情境各自保留讀者選取的比較結果。
+  for (const demo of document.querySelectorAll('#s8-1 [data-comparison]')) {
+    const buttons = demo.querySelectorAll('button');
+    for (const button of buttons) {
+      button.onclick = () => {
+        for (const option of buttons) {
+          const selected = option === button;
+          option.classList.toggle('primary', selected);
+          option.setAttribute('aria-pressed', String(selected));
+          byId(option.getAttribute('aria-controls')).hidden = !selected;
+        }
+      };
+    }
+  }
+
+  const fanoutStages = document.querySelectorAll('#fanout [data-stage]');
+  let fanoutIndex = 0;
+  function showFanout(index) {
+    fanoutIndex = index;
+    fanoutStages.forEach((stage, i) => { stage.hidden = i !== index; });
+    byId('fanout-stage').textContent = fanoutStages[index].dataset.stage;
+    byId('fanout-prev').disabled = index === 0;
+    byId('fanout-next').textContent = index === fanoutStages.length - 1 ? '重新開始' : '下一步';
+  }
+  byId('fanout-prev').onclick = () => showFanout(fanoutIndex - 1);
+  byId('fanout-next').onclick = () => showFanout((fanoutIndex + 1) % fanoutStages.length);
+  showFanout(0);
+
+  function showHotKey(concert) {
+    const controls = [byId('even-load'), byId('concert-load')];
+    controls.forEach((button, i) => {
+      const active = i === Number(concert);
+      button.classList.toggle('primary', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+    const hotReads = concert ? 7000 : 0;
+    const perServer = (10000 - hotReads) / 4;
+    byId('hot-bars').replaceChildren(...Array.from('ABCD', server => {
+      const row = document.createElement('div');
+      const bar = document.createElement('progress');
+      bar.max = 10000;
+      bar.value = perServer + (server === 'C' ? hotReads : 0);
+      bar.setAttribute('aria-label', 'Redis ' + server + ' 的查詢占比');
+      if (concert && server === 'C') bar.style.accentColor = 'var(--orange)';
+      row.append(server, bar, bar.value.toLocaleString('en-US') + ' QPS');
+      return row;
+    }));
+    byId('hot-explanation').textContent = concert
+      ? '每秒 7,000 次查 qr:concert，全部到 C。其餘 3,000 次平均分給四台，每台再收到 750 次。C 每秒共收到 7,750 次查詢，占總流量的 77.5%。'
+      : '每秒 10,000 次查詢分散在許多不同的鍵上。假設流量均分，每台每秒處理 2,500 次。';
+  }
+  byId('even-load').onclick = () => showHotKey(false);
+  byId('concert-load').onclick = () => showHotKey(true);
+  showHotKey(true);
+
+  SD.takeaways(byId('takeaways'), [
+    ['快取能省多少工作？', '看相同資料被重複讀取的頻率。命中率太低，查快取的時間可能超過省下的時間。'],
+    ['命中也可能拿到舊資料', '寫入後主動清除副本，並用 TTL 限制存活時間。訂房與付款仍須核對權威來源。'],
+    ['TTL 與 LRU 各管一件事', 'TTL 決定副本何時過期，LRU 在空間不足時挑出最久未用的項目。'],
+    ['快取故障時要保護資料庫', '合併相同查詢、限制回源流量，並觀察逾時率與 p95 延遲。']
+  ]);
+  SD.finalQuiz({
+    root: byId('questions'), scoreEl: byId('score'), resetBtn: byId('retry'), key: 'sd-quiz:week-03',
+    items: [
+      {q:'每秒 1,000 次查詢，命中率 95%，每秒回源幾次？', o:['50 次','950 次'], a:0, why:'未命中的 5% 需要回源。'},
+      {q:'空間已滿時，LRU 優先淘汰誰？', o:['最早寫入的項目','最久沒使用的項目'], a:1, why:'讀取命中也會更新使用順序。'},
+      {q:'同一熱門鍵剛過期，如何避免數百次相同的回源查詢？', o:['合併同鍵查詢','增加每筆資料的大小'], a:0, why:'讓並行請求共用一次回源的結果。'},
+      {q:'同一房源的會員價格不同，哪些資料可以共用？', o:['包含個人折扣的整份頁面','公開房源照片與介紹'], a:1, why:'共用內容應對所有讀者都有效，價格另外計算。'},
+      {q:'哪一種情況下，刪除快取後仍可能再次看到舊值？', o:['舊查詢在刪鍵後才回填','新版圖片使用新網址，讀者已切換到新版'], a:0, why:'讀取與寫入可能交錯，回填時要檢查版本。'}
+    ]
+  });
+  SD.initWeek({id:'week-03-v2'});
+</script>
+<script src="../assets/week-03-lru.js"></script>
+<script src="../assets/week-03-ring.js"></script>
+</body>
+</html>

@@ -191,20 +191,38 @@
 
     // 側邊欄目錄高亮
     const links = $$(".sidebar nav a[href^='#']");
-    const targets = links.map((a) => document.getElementById(a.getAttribute("href").slice(1))).filter(Boolean);
-    if ("IntersectionObserver" in window && targets.length) {
-      const visible = new Map();
-      const io = new IntersectionObserver((entries) => {
-        entries.forEach((e) => visible.set(e.target.id, e.isIntersecting ? e.boundingClientRect.top : null));
-        let best = null;
-        for (const t of targets) { const v = visible.get(t.id); if (v != null) { best = t.id; break; } }
-        if (best) links.forEach((a) => a.classList.toggle("active", a.getAttribute("href") === "#" + best));
-      }, { rootMargin: "0px 0px -70% 0px" });
-      targets.forEach((t) => io.observe(t));
+    const targets = links.map(link => ({
+      link, target: document.getElementById(link.hash.slice(1)),
+    })).filter(({ target }) => target);
+    let current = null;
+    let pending = false;
+    function updateActiveLink() {
+      pending = false;
+      // 捲動定位會在頂端留白 12px。依章節起點判斷，避免上一章的尾端搶走高亮。
+      const compact = window.matchMedia("(max-width: 860px)").matches;
+      let active = null;
+      for (const { link, target } of targets) {
+        if (compact && link.classList.contains("sub")) continue;
+        if (target.getBoundingClientRect().top <= 32) active = link;
+      }
+      if (active === current) return;
+      current?.classList.remove("active");
+      current?.removeAttribute("aria-current");
+      active?.classList.add("active");
+      active?.setAttribute("aria-current", "location");
+      current = active;
     }
-    links.forEach((a) => a.addEventListener("click", (ev) => {
-      const t = document.getElementById(a.getAttribute("href").slice(1));
-      if (t) { ev.preventDefault(); t.scrollIntoView({ behavior: "smooth", block: "start" }); }
+    function scheduleUpdate() {
+      if (pending) return;
+      pending = true;
+      requestAnimationFrame(updateActiveLink);
+    }
+    window.addEventListener("scroll", scheduleUpdate, { passive: true });
+    window.addEventListener("resize", scheduleUpdate);
+    updateActiveLink();
+    targets.forEach(({ link, target }) => link.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      target.scrollIntoView({ behavior: reducedMotion() ? "instant" : "smooth", block: "start" });
     }));
 
     // 已讀勾選
@@ -243,6 +261,7 @@
   const FALLBACK_WEEKS = [
     { week: 1, title: "System Design Basics：主題整理", note: "notes/week_01.md", page: "weeks/week-01.html", hasPage: true },
     { week: 2, title: "Database Replication：主從複製、容錯與 Sharding", note: "notes/week_02.md", page: "weeks/week-02.html", hasPage: true },
+    { week: 3, title: "快取（Caching）：讀寫策略、TTL 與 LRU", note: "notes/week_03.md", page: "weeks/week-03.html", hasPage: true },
   ];
 
   async function loadManifest() {

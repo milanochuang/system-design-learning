@@ -10,6 +10,7 @@
 | --- | --- | --- | --- |
 | 1 | 單機架構與 DNS、SQL vs NoSQL、Transaction／ACID | 2026-12-10 | [week_01.md](notes/week_01.md) |
 | 2 | Database Replication：主從複製、Failover、Replication lag、Sharding | 2026-12-17 | [week_02.md](notes/week_02.md) |
+| 3 | 快取（Caching）：讀寫策略、TTL、LRU 與案例 | 待確認 | [week_03.md](notes/week_03.md) |
 
 > 新增筆記時，請在上表加一列。
 
@@ -20,7 +21,8 @@
 ├── notes/              # 每週筆記
 │   ├── _template.md    # 新筆記範本（底線開頭的檔案不會變成網頁）
 │   ├── week_01.md
-│   └── week_02.md
+│   ├── week_02.md
+│   └── week_03.md
 ├── .github/workflows/  # CI：格式檢查、失效連結檢查、網站部署
 ├── .markdownlint-cli2.jsonc
 ├── lychee.toml
