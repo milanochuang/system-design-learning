@@ -122,6 +122,13 @@
   #s8-1 .case-options strong { display:block }
   #fanout { border:1px solid var(--separator); box-shadow:none; margin:14px 0 }
   #fanout > div { padding:0 14px 8px }
+  #ch10 pre { overflow:auto; padding:14px; background:var(--fill); border-radius:10px }
+  #ch10 code { overflow-wrap:anywhere }
+  #ch10 .diagram { padding:12px 4px }
+  #ch10 .diagram svg { min-width:0; max-width:390px }
+  #ch10 .diagram .dg-sub { font-size:14px }
+  #ch10 .diagram .dg-label { font-size:15px; font-weight:600 }
+  #ch10 .diagram .decision { fill:var(--fill); stroke:var(--separator) }
 </style>
 </head>
 <body data-week="week-03">
@@ -148,9 +155,9 @@
       <a class="sub" href="#s8-1">從症狀找原因</a>
       <a href="#ch9"><span class="dot" style="background:var(--blue)">9</span>監控與成效</a>
       <a href="#ch10"><span class="dot" style="background:var(--green)">10</span>三個設計案例</a>
-      <a class="sub" href="#s10-1">QR Code 轉址</a>
-      <a class="sub" href="#s10-2">Airbnb 類型的訂房服務</a>
-      <a class="sub" href="#s10-3">YouTube 類型的影音服務</a>
+      <a class="sub" href="#s10-1">YouTube：一支影片突然爆紅</a>
+      <a class="sub" href="#s10-2">QR Code 轉址</a>
+      <a class="sub" href="#s10-3">Airbnb 類型的訂房服務</a>
       <a href="#ch11"><span class="dot" style="background:var(--indigo)">11</span>面試七步驟</a>
       <a class="sub" href="#s11-1">七步回答法</a>
       <a class="sub" href="#s11-2">一分鐘示範回答</a>
@@ -1029,30 +1036,174 @@ assert cache.get(1) == 40</code></pre>
     </section>
     <section class="chapter" id="ch10">
       <h2><span class="num" style="background:var(--green)">10</span>三個系統設計案例</h2>
-      <p class="lead">以下是設計練習。產品文件用來確認使用者會遇到的情境。快取架構、資料庫操作和參數是本例的設計選擇，並未查證為 Bitly、Airbnb 或 YouTube 的內部實作。每個案例都要說清楚可以共用的資料、必須即時確認的狀態，以及失效時會發生什麼事。</p>
+      <p class="lead">以下是設計練習。產品文件用來確認使用者會遇到的情境。快取架構、資料庫操作和參數是本例的設計選擇，並未查證為 YouTube、Bitly 或 Airbnb 的內部實作。三個案例分別探討如何減少熱門影片的重複回源、更新快取，以及避免超賣。</p>
       <div class="section reveal" id="s10-1">
-        <h3>QR Code 轉址：活動現場突然改入口</h3>
-        <p><strong>讀取路徑：</strong> 掃碼服務從網址取出代碼，用 qr:token:evt_2026_checkin 查 Redis。值包含目的網址、啟用狀態、擁有者與版本。未命中才查資料庫並回填。確認代碼仍然有效後，才回傳轉址。</p>
-        <p><strong>更新路徑：</strong> 不常改動的活動頁可先選數分鐘到數小時的 TTL。主辦方改入口時，先提交資料庫再刪鍵。若刪除失敗或舊查詢晚到，下一次請求仍可能取得舊值。可重試清除事件，並依第 5 章的做法檢查回填版本。若代碼已停用或到期，不能只信任舊副本的啟用狀態。必須核對有效性，查不到可靠狀態時暫停轉址。</p>
-        <p><strong>尖峰處理：</strong> 同一海報可能讓一個分片過載。用短效本機副本或多個分片上的副本鍵分流，未命中時合併查詢。看掃碼 p95、每秒回源量、最熱門代碼的流量，以及改址後仍到舊入口的比例。</p>
-        <p>延伸閱讀：<a href="https://support.bitly.com/hc/en-us/articles/360056593951-What-is-a-redirect" target="_blank" rel="noopener">Bitly：修改 QR Code 目的網址</a></p>
+        <h3>YouTube 類型的影音服務：一支影片突然爆紅</h3>
+        <p>一支影片被分享到熱門社群，一萬人幾乎同時點開。播放器每四秒下載一個片段，平均每秒就有 2,500 次片段請求。大家都從頭看，難道存放原始片段的伺服器（來源站）得把開頭那幾秒傳一萬次嗎？</p>
+        <h4>同一段影片，誰需要重新下載？</h4>
+        <p><strong>小美第一次播放</strong>　瀏覽器裡沒有這個片段，就向附近的內容傳遞網路（CDN）節點請求。節點也找不到，這叫「快取未命中」。它向來源站取得片段，傳給小美，並留下副本。</p>
+        <p><strong>小明接著播放</strong>　小明連到同一個節點，請求相同版本、相同畫質的第一段。這次「快取命中」，節點直接把副本傳給小明，來源站不用再傳一次。</p>
+        <p><strong>小美倒回開頭</strong>　如果瀏覽器還保留可用的片段，小美就能直接重播，連 CDN 都不用再問。</p>
+          <figure class="diagram">
+            <svg viewBox="0 0 320 326" role="img">
+              <title>小明播放第一段時，誰提供影片？</title>
+              <desc>小明按下播放。瀏覽器沒有第一段。向附近的 CDN 節點請求，節點有可用的片段嗎？有，快取命中，直接傳送副本，不用回源。沒有，快取未命中，向來源站取片段，傳給小明並快取。</desc>
+              <g class="dg-node" data-k="start"><rect class="dg-box" x="23" y="4" width="274" height="60" rx="12"/>
+              <text class="dg-text" x="160" y="23">小明按下播放</text>
+              <text class="dg-sub" x="160" y="46">瀏覽器沒有第一段</text>
+              </g>
+              <path class="dg-edge" d="M160 64V80"/>
+              <path class="dg-arrow" d="M160 87l-5 -8h10Z"/>
+              <g class="dg-node" data-k="check"><rect class="decision" x="23" y="88" width="274" height="62" rx="12"/>
+              <text class="dg-sub" x="160" y="107">向附近的 CDN 節點請求</text>
+              <text class="dg-text" x="160" y="131">節點有可用的片段嗎？</text>
+              </g>
+              <path class="dg-edge" d="M160 150V166M80 206V166H240V206"/>
+              <text class="dg-label" x="80" y="185">有</text>
+              <path class="dg-arrow" d="M80 213l-5 -8h10Z"/>
+              <g class="dg-node" data-k="left"><rect class="dg-box" x="5" y="214" width="150" height="106" rx="12"/>
+              <text class="dg-sub" x="80" y="235">快取命中</text>
+              <text class="dg-sub" x="80" y="257">直接傳送副本</text>
+              <path d="M20 277h120" stroke="var(--separator)"/>
+              <text class="dg-text" x="80" y="298">不用回源</text>
+              </g>
+              <text class="dg-label" x="240" y="185">沒有</text>
+              <path class="dg-arrow" d="M240 213l-5 -8h10Z"/>
+              <g class="dg-node" data-k="right"><rect class="dg-box" x="165" y="214" width="150" height="106" rx="12"/>
+              <text class="dg-sub" x="240" y="235">快取未命中</text>
+              <text class="dg-sub" x="240" y="257">向來源站取片段</text>
+              <path d="M180 277h120" stroke="var(--separator)"/>
+              <text class="dg-text" x="240" y="298">傳給小明並快取</text>
+              </g>
+            </svg>
+            <figcaption>同一個節點存好第一段後，下一位請求相同片段的觀眾就能直接使用副本。</figcaption>
+          </figure>
+        <h4>如果一萬人同時按下播放呢？</h4>
+        <p>第一份副本還沒存好時，後面的請求也可能全部未命中，一起湧向來源站，造成快取擊穿（Cache Stampede）。CDN 節點可以把同一片段的請求合併，只讓第一個請求回源，其他人共用這次取得的內容。</p>
+        <p><strong>標題也會爆紅</strong>　每個人開啟播放頁都要讀同一個標題。應用服務先查 Redis，未命中才讀資料庫。若大量查詢集中在同一個鍵，就形成熱門鍵（Hot Key）。可以在各台應用伺服器短暫保存標題，分攤 Redis 的負載。</p>
+        <p><strong>快取要留多久？</strong>　假設重新剪輯會換新網址，舊版片段可以快取一天。標題可能隨時修改，可以先快取一分鐘，修改時主動清除。觀看次數變化更快，若允許顯示值落後十秒，就每十秒彙整一次。這些時間都是本例的設計假設。</p>
+        <details class="card">
+          <summary>進階追問｜影片突然改為私人，CDN 還能送出片段嗎？</summary>
+          <p>如果要立即撤銷觀看權限，每次請求新片段都要先核對最新權限。即使 CDN 有副本，也不能把片段送給未受邀的觀眾。只清除副本仍可能讓持有有效簽署網址的人重新取得片段。已下載的內容則無法收回。</p>
+          <p>延伸閱讀：<a href="https://support.google.com/youtube/answer/77272?hl=en" target="_blank" rel="noopener">YouTube：私人影片的觀看限制</a>、<a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-signed-urls.html" target="_blank" rel="noopener">Amazon CloudFront：簽署網址的到期時間</a></p>
+        </details>
       </div>
       <div class="section reveal" id="s10-2">
-        <h3>Airbnb 類型的訂房服務：兩人搶最後一間房</h3>
-        <p><strong>瀏覽：</strong> 房源介紹與房東資料依各自的識別碼共用。搜尋結果依地區、日期、人數和篩選條件設定短 TTL。月曆可顯示參考價格，使用者按下確認時再核對即時價格和空房。</p>
-        <p><strong>預訂：</strong> 兩位旅客都從快取看到最後一間房。以單晚預訂為例，假設所有人都更新同一筆房型與日期的庫存。在 PostgreSQL 的 Read Committed 隔離層級，用一條條件式更新（Conditional update）在剩餘房數大於零時才扣一間。只有更新一筆且交易提交成功，才算保留成功。若另一位更新了零筆，表示這晚已售完。多晚預訂則要在同一筆交易中保留所有日期，任一晚失敗就全部回滾。付款狀態向付款系統核對，不能憑搜尋頁判定交易成功。</p>
-        <p><strong>更新：</strong> 成功後清除受影響的房源日曆與搜尋副本。若相關搜尋組合太多，可讓搜尋結果短期到期，仍以交易結果為準。同時觀察搜尋延遲和使用者確認時才發現無房的比例。</p>
-        <p>延伸閱讀：<a href="https://www.airbnb.com/help/article/3593" target="_blank" rel="noopener">Airbnb：入住日期與可訂狀態</a>、<a href="https://www.postgresql.org/docs/current/transaction-iso.html" target="_blank" rel="noopener">PostgreSQL：並行更新與交易隔離</a></p>
+        <h3>QR Code 轉址：活動現場突然改入口</h3>
+        <p>活動海報已經印好了。大家掃同一個 QR Code，手機就會開啟 A 門的地圖。突然，主辦方把入口改到 B 門。海報不用重印，因為 QR Code 指向的是轉址服務，由服務決定要開哪張地圖。</p>
+        <p>開場時，數千人接連掃碼。為了避免每次都查資料庫，轉址服務把第一次查到的 A 門網址暫存在 Redis。接下來掃碼的人都能直接用這份副本。問題是，主辦方改了資料庫，Redis 裡的網址還是 A 門。</p>
+        <h4>改入口時，怎麼讓舊網址失效？</h4>
+        <p><strong>主動失效（Invalidation）</strong>　改入口時，先把 B 門網址寫入資料庫，再刪除 Redis 裡的 A 門網址。下一次掃碼時，服務找不到快取，就會查資料庫，帶訪客去 B 門，並把新網址存回 Redis。</p>
+        <p><strong>存活時間（TTL）</strong>　每次把網址存進 Redis 時，設定這份副本能用多久。假設 TTL 是 60 秒，即使刪除失敗，從寫入算起滿 60 秒，舊網址也會失效。一般讀取不會重新倒數。</p>
+        <p><strong>為什麼兩個都要用？</strong>　只靠 TTL，訪客可能要等到舊網址到期才會走對門。只靠刪除，一旦刪除失敗，舊網址可能一直留著。兩者一起用，通常下一次掃碼就能走對門，刪除失敗時還有到期機制。</p>
+        <details class="card">
+          <summary>進階追問｜改門後，能保證下一個人一定走對嗎？</summary>
+          <p>不能。假設第 20 秒改門並成功刪除快取。仍可能有一筆查詢在改門前讀到 A 門，直到第 25 秒才把 A 門存回 Redis。這次寫入會重新倒數 60 秒，舊網址可能留到第 85 秒。</p>
+          <p>如果連一位訪客都不能走錯，這筆資料又很小，可以每次直接讀主資料庫。若要比對版本，也要從主資料庫等可靠來源取得最新版號，單看 Redis 裡的版號無法判斷。</p>
+          <p>這裡假設 QR Code 一直有效，且每次掃碼都會到達轉址服務。實作時可用 302 搭配 Cache-Control: no-store，避免瀏覽器保存這次轉址。若代碼可停用或到期，還要核對有效性，無法確認就暫停轉址。</p>
+          <figure class="diagram">
+            <svg viewBox="0 0 320 326" role="img">
+              <title>改到 B 門後，下一次掃碼會去哪裡？</title>
+              <desc>主辦方把資料庫改成 B 門。接著嘗試刪除 Redis 的舊網址。訪客掃碼時，Redis 還有 A 門網址嗎？沒有，已刪除或已到期，查資料庫並快取 B，前往 B 門。有，刪除失敗且未到期，仍讀到舊網址，前往 A 門。</desc>
+              <g class="dg-node" data-k="start"><rect class="dg-box" x="23" y="4" width="274" height="60" rx="12"/>
+              <text class="dg-text" x="160" y="23">主辦方把資料庫改成 B 門</text>
+              <text class="dg-sub" x="160" y="46">接著嘗試刪除 Redis 的舊網址</text>
+              </g>
+              <path class="dg-edge" d="M160 64V80"/>
+              <path class="dg-arrow" d="M160 87l-5 -8h10Z"/>
+              <g class="dg-node" data-k="check"><rect class="decision" x="23" y="88" width="274" height="62" rx="12"/>
+              <text class="dg-sub" x="160" y="107">訪客掃碼時</text>
+              <text class="dg-text" x="160" y="131">Redis 還有 A 門網址嗎？</text>
+              </g>
+              <path class="dg-edge" d="M160 150V166M80 206V166H240V206"/>
+              <text class="dg-label" x="80" y="185">沒有</text>
+              <path class="dg-arrow" d="M80 213l-5 -8h10Z"/>
+              <g class="dg-node" data-k="left"><rect class="dg-box" x="5" y="214" width="150" height="106" rx="12"/>
+              <text class="dg-sub" x="80" y="235">已刪除或已到期</text>
+              <text class="dg-sub" x="80" y="257">查資料庫並快取 B</text>
+              <path d="M20 277h120" stroke="var(--separator)"/>
+              <text class="dg-text" x="80" y="298">前往 B 門</text>
+              </g>
+              <text class="dg-label" x="240" y="185">有</text>
+              <path class="dg-arrow" d="M240 213l-5 -8h10Z"/>
+              <g class="dg-node" data-k="right"><rect class="dg-box" x="165" y="214" width="150" height="106" rx="12"/>
+              <text class="dg-sub" x="240" y="235">刪除失敗且未到期</text>
+              <text class="dg-sub" x="240" y="257">仍讀到舊網址</text>
+              <path d="M180 277h120" stroke="var(--separator)"/>
+              <text class="dg-text" x="240" y="298">前往 A 門</text>
+              </g>
+            </svg>
+            <figcaption>假設沒有其他寫入。舊網址到期後，再掃碼就會走左邊。</figcaption>
+          </figure>
+        </details>
+        <p>延伸閱讀：<a href="https://support.bitly.com/hc/en-us/articles/360056593951-What-is-a-redirect" target="_blank" rel="noopener">Bitly：修改 QR Code 目的網址</a></p>
       </div>
       <div class="section reveal" id="s10-3">
-        <h3>YouTube 類型的影音服務：影片改成私人</h3>
-        <p><strong>分層：</strong> 用戶端留最近播放紀錄、部分影片資訊與縮圖。CDN 提供影片片段、縮圖與靜態資源。共享 Redis 保存影片資訊、頻道簡介和留言摘要。應用程式在記憶體中保存常用功能開關與熱門設定。</p>
-        <p><strong>兩種新鮮度：</strong> 觀看次數可以先在各台伺服器累計再定期合併，顯示值短暫落後通常可以接受。影片改為私人時，播放頁和影片片段的請求都要受權限控管。若只靠尚未到期的簽署網址，舊連結可能仍有效。需要立即撤權時，必須在提供片段前檢查最新權限或撤銷狀態。清除快取無法收回已下載的內容。</p>
-        <p><strong>驗證：</strong> 分別量測 CDN 命中率、來源站頻寬、播放啟動時間與權限更新生效時間。用未獲授權的帳號測試舊連結能否下載新的片段。若超過預期撤權時間仍能取得，就要追查哪些入口漏了授權檢查。</p>
-        <p>延伸閱讀：<a href="https://support.google.com/youtube/answer/77272?hl=en" target="_blank" rel="noopener">YouTube：私人影片的觀看限制</a>、<a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-signed-urls.html" target="_blank" rel="noopener">Amazon CloudFront：簽署網址的到期時間</a></p>
-        <div class="card"><p><strong>練習：</strong> 三個案例中，哪些狀態即使快取命中也要另外確認？</p>
-        <details><summary>查看解析</summary><p> 停用代碼、最後一間房的保留與付款、私人影片的播放權限。它們都會直接改變使用者能否執行某個操作，應由負責該狀態的系統判斷。</p></details></div>
+        <h3>Airbnb 類型的訂房服務：兩人搶最後一間房</h3>
+        <p>甲和乙同時搜尋 1 月 1 日的住宿，都看到「只剩 1 間」。甲先按下確認，乙晚了一秒。乙的畫面還顯示有房，訂房服務該接受他的訂單嗎？</p>
+        <p>熱門日期有很多人查詢相同的房源。把搜尋結果暫存在 Redis，可以減少資料庫重複查詢。但即使每次搜尋都讀資料庫，兩人也可能在任何一方下訂前都看到最後一間房。</p>
+        <h4>怎麼讓兩人都能查到房，卻只賣出一間？</h4>
+        <p><strong>搜尋時用快取</strong>　相同地區、日期、人數和篩選條件的查詢可以共用搜尋結果。設定較短的 TTL，讓旅客少看到已經售完的房源。</p>
+        <p><strong>確認時由資料庫扣房</strong>　把「還有空房才扣一間」寫成一次資料庫操作，稱為條件式更新。甲先扣到房，庫存從 1 變成 0，保留紀錄也一起提交。輪到乙時，庫存已經是 0，服務就回覆「已售完」。</p>
+        <p><strong>為什麼只清除快取還不夠？</strong>　甲訂房後清除快取，能讓下一次搜尋看到最新空房數，但乙早已開啟搜尋頁。即使乙看到舊畫面，資料庫仍能擋下第二張訂單。</p>
+        <details class="card">
+          <summary>進階追問｜兩人同時按下確認，資料庫怎麼決定誰訂得到？</summary>
+        <p>假設同一房型、同一天只有一筆庫存。若甲乙各自讀到 1，在程式裡減 1 再寫回，兩人都會寫入 0，也都可能建單。最後庫存看似正確，卻多賣了一間。</p>
+        <p>以下用 PostgreSQL 的 Read Committed 隔離層級示範。先建立庫存，再讓兩筆交易各自執行相同的 UPDATE。</p>
+        <pre><code>CREATE TABLE inventory (
+  room_type bigint NOT NULL,
+  stay_date date NOT NULL,
+  remaining integer NOT NULL CHECK (remaining &gt;= 0),
+  PRIMARY KEY (room_type, stay_date)
+);
+INSERT INTO inventory VALUES (42, DATE &#x27;2027-01-01&#x27;, 1);</code></pre>
+        <pre><code>UPDATE inventory
+SET remaining = remaining - 1
+WHERE room_type = 42
+  AND stay_date = DATE &#x27;2027-01-01&#x27;
+  AND remaining &gt; 0
+RETURNING remaining;</code></pre>
+        <p>假設甲先鎖住庫存列。甲收到一列結果，數值 0 代表扣完後剩零間。甲在同一筆交易建立保留紀錄並提交。乙等待甲提交後，資料庫重新檢查條件，乙收到零列結果，不能建單。若甲回滾，乙仍有機會扣到房。</p>
+        <p><strong>多晚預訂與付款</strong>　同一筆交易要扣到所有晚數，任一晚失敗就全部回滾。付款耗時時，可先提交有期限的保留，再向付款系統核對結果。付款回呼和逾時釋放都要檢查保留狀態，避免重複處理。</p>
+          <figure class="diagram">
+            <svg viewBox="0 0 320 326" role="img">
+              <title>只剩一間房，誰訂得到？</title>
+              <desc>甲和乙都看到「剩 1 間」。甲先按確認，乙緊接著按。資料庫執行條件式更新，還有房可以扣嗎？有，甲扣到最後一間，保留紀錄提交成功，甲訂房成功。沒有，乙扣不到房，不建立第二張訂單，乙看到已售完。</desc>
+              <g class="dg-node" data-k="start"><rect class="dg-box" x="23" y="4" width="274" height="60" rx="12"/>
+              <text class="dg-text" x="160" y="23">甲和乙都看到「剩 1 間」</text>
+              <text class="dg-sub" x="160" y="46">甲先按確認，乙緊接著按</text>
+              </g>
+              <path class="dg-edge" d="M160 64V80"/>
+              <path class="dg-arrow" d="M160 87l-5 -8h10Z"/>
+              <g class="dg-node" data-k="check"><rect class="decision" x="23" y="88" width="274" height="62" rx="12"/>
+              <text class="dg-sub" x="160" y="107">資料庫執行條件式更新</text>
+              <text class="dg-text" x="160" y="131">還有房可以扣嗎？</text>
+              </g>
+              <path class="dg-edge" d="M160 150V166M80 206V166H240V206"/>
+              <text class="dg-label" x="80" y="185">有</text>
+              <path class="dg-arrow" d="M80 213l-5 -8h10Z"/>
+              <g class="dg-node" data-k="left"><rect class="dg-box" x="5" y="214" width="150" height="106" rx="12"/>
+              <text class="dg-sub" x="80" y="235">甲扣到最後一間</text>
+              <text class="dg-sub" x="80" y="257">保留紀錄提交成功</text>
+              <path d="M20 277h120" stroke="var(--separator)"/>
+              <text class="dg-text" x="80" y="298">甲訂房成功</text>
+              </g>
+              <text class="dg-label" x="240" y="185">沒有</text>
+              <path class="dg-arrow" d="M240 213l-5 -8h10Z"/>
+              <g class="dg-node" data-k="right"><rect class="dg-box" x="165" y="214" width="150" height="106" rx="12"/>
+              <text class="dg-sub" x="240" y="235">乙扣不到房</text>
+              <text class="dg-sub" x="240" y="257">不建立第二張訂單</text>
+              <path d="M180 277h120" stroke="var(--separator)"/>
+              <text class="dg-text" x="240" y="298">乙看到已售完</text>
+              </g>
+            </svg>
+            <figcaption>假設甲先取得庫存並提交。乙的畫面即使還顯示有房，也無法重複預訂。</figcaption>
+          </figure>
+        </details>
+        <p>延伸閱讀：<a href="https://www.airbnb.com/help/article/3593" target="_blank" rel="noopener">Airbnb：入住日期與可訂狀態</a>、<a href="https://www.postgresql.org/docs/current/transaction-iso.html" target="_blank" rel="noopener">PostgreSQL：並行更新與交易隔離</a></p>
       </div>
+        <div class="card"><p><strong>練習：</strong> 熱門影片同時開播、掃碼改入口、搶最後一間房，三個案例各要解決什麼問題？</p>
+        <details><summary>查看解析</summary><p>熱門影片要減少重複下載，用 CDN 共用片段，未命中時合併相同請求。掃碼要讓舊網址失效，用主動刪除搭配 TTL。訂房要避免超賣，由資料庫有條件地扣減庫存。</p></details></div>
       <label class="done-check"><input type="checkbox" name="ch9"> 我讀完第 10 章了</label>
     </section>
     <section class="chapter" id="ch11">
@@ -1060,6 +1211,7 @@ assert cache.get(1) == 40</code></pre>
       <p class="lead">拿到題目時先說出假設，再說明哪些量測結果會讓你改變設計。用掃碼服務練習以下七步，每一步都要能回答追問。</p>
       <div class="section reveal" id="s11-1">
         <h3>七步回答法</h3>
+        <p>本節參考<a href="https://www.hellointerview.com/learn/system-design/core-concepts/caching" target="_blank" rel="noopener">Hello Interview 的快取面試指南</a>與<a href="https://aws.amazon.com/builders-library/caching-challenges-and-strategies/" target="_blank" rel="noopener">Amazon Builders’ Library 的快取設計實務</a>，將面試回答整理成七步。Hello Interview 提出五步架構，本節另外拆解讀寫流程，並加入成效驗證。</p>
         <div class="table-wrap"><table>
           <thead><tr><th>步驟</th><th>面試官可能追問</th><th>掃碼服務的回答重點</th></tr></thead>
           <tbody>
@@ -1067,7 +1219,7 @@ assert cache.get(1) == 40</code></pre>
             <tr><td>2. 選資料</td><td>哪些結果可重建？哪些必須最新？</td><td>快取代碼與目的網址的對照，停用狀態另行核對</td></tr>
             <tr><td>3. 選位置</td><td>為何不只放在單台機器？</td><td>Redis 讓多台服務共用，證實有熱門鍵後再加應用程式內快取</td></tr>
             <tr><td>4. 說明讀寫</td><td>第一次讀、再次讀、修改時各做什麼？</td><td>旁路讀取，未命中才回填，寫入資料庫後清除舊鍵</td></tr>
-            <tr><td>5. 定義新鮮度</td><td>刪鍵失敗或舊查詢晚到怎麼辦？</td><td>設 TTL、重試清除事件、比較版本，撤權另做即時檢查</td></tr>
+            <tr><td>5. 設計過期與淘汰策略</td><td>舊資料能留多久？空間滿了先移除誰？</td><td>用 TTL 限制副本壽命，刪鍵失敗就重試，回填時核對版本。空間不足時，LRU 優先淘汰最久沒用的資料，LFU 優先淘汰較少用的資料</td></tr>
             <tr><td>6. 處理故障</td><td>同時過期、單鍵過熱或整層失效呢？</td><td>合併同鍵查詢、分散熱門讀取、限制回源與降級</td></tr>
             <tr><td>7. 驗證效果</td><td>哪些數字能證明值得維護？</td><td>比較 p95、命中率、回源量、淘汰率、分片流量和舊網址比例</td></tr>
           </tbody>
@@ -1076,7 +1228,7 @@ assert cache.get(1) == 40</code></pre>
       <div class="section reveal" id="s11-2">
         <h3>一分鐘示範回答</h3>
         <p>假設活動尖峰每秒有一萬次掃碼，大部分都指向同幾張海報，網址很少改。我會先確認轉址延遲是否花在重複查詢，再把代碼對應的目的網址放到共用 Redis。若對照查詢命中率達 95%，每秒約有 500 次需要查資料庫，額外的有效性檢查另計。</p>
-        <p>每次先查 Redis，未命中才讀資料庫並回填。改址時先提交交易，再刪除副本並設定失效重試，TTL 用來限制漏刪的影響。停用代碼要另外確認有效性。若同一張海報讓一台 Redis 過載，我會加短效本機快取或分散副本鍵，並同步清除所有副本。</p>
+        <p>每次先查 Redis，未命中才讀資料庫並回填。改址時先提交交易，再刪除副本並設定失效重試，TTL 用來限制漏刪的影響。活動熱門入口會隨時段改變，空間不足時，我會先用 LRU 淘汰最久沒被掃描的代碼副本。停用代碼要另外確認有效性。若同一張海報讓一台 Redis 過載，我會加短效本機快取或分散副本鍵，並同步清除所有副本。</p>
         <p>活動開始時合併同一代碼的查詢。Redis 故障時限制回源流量，優先保留有效性檢查。最後比較尖峰 p95、資料庫 QPS、熱門分片負載、淘汰率與舊網址比例，確認加速沒有犧牲正確性。</p>
         <div class="card"><p><strong>練習：</strong> 如果主辦方說每張票都是一次性代碼，剛才的設計要改哪裡？</p>
         <details><summary>查看解析</summary><p> 每個代碼只驗一次，重用機會低。優先確保交易能防止重複核銷，改為快取多人共用的活動介紹或場地資訊。先重新確認瓶頸，再決定是否需要 Redis。</p></details></div>
