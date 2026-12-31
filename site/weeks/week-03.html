@@ -826,7 +826,7 @@ assert cache.get(1) == 40</code></pre>
     </section>
     <section class="chapter" id="ch8">
       <h2><span class="num" style="background:var(--red)">8</span>快取出問題時怎麼辦？</h2>
-      <p class="lead">先分辨壓力集中在哪裡。大量請求都命中，仍可能壓垮一台快取伺服器。大量請求都未命中，受影響的則可能是後面的資料庫。以下五種現象都有工程實務依據。情境、流量、延遲與擴縮門檻都是教學假設，實際容量須依工作負載量測。</p>
+      <p class="lead">先分辨壓力集中在哪裡。大量請求都命中，仍可能壓垮一台快取伺服器。大量請求都未命中，受影響的則可能是後面的資料庫。以下六種現象都有工程實務依據。情境、流量、延遲與擴縮門檻都是教學假設，實際容量須依工作負載量測。</p>
       <div class="section reveal" id="s8-1">
         <h3>從症狀找原因</h3>
         <div class="takeaways">
@@ -947,7 +947,7 @@ assert cache.get(1) == 40</code></pre>
             </div>
           </details>
           <details id="expiry-wave">
-            <summary><span class="n">3</span>大量快取同時到期：為什麼一到整點就變慢？</summary>
+            <summary><span class="n">3</span>快取雪崩（Cache Avalanche）：為什麼一到整點就變慢？</summary>
             <div>
               <p>上午 9 點，批次工作把 6,000 件商品寫進 Redis，全部設定一小時後到期。到了 10 點，第一批訪客分別查看不同商品。即使每件只查一次，資料庫也可能瞬間收到數千筆查詢。</p>
               <div class="case-demo" data-comparison>
@@ -1056,6 +1056,45 @@ assert cache.get(1) == 40</code></pre>
               <h4>如何驗證？</h4>
               <p>改址後把測試請求分送到每台應用程式，記錄舊版回應比例和最後一台切換到新版的時間。再測一次停用代碼。若無法確認是否仍有效，就先停止轉址，代價是部分訪客可能暫時無法進入。</p>
               <p>延伸閱讀：<a href="https://engineering.fb.com/2022/06/08/core-infra/cache-made-consistent/" target="_blank" rel="noopener">Meta：快取失效與舊值回填</a></p>
+            </div>
+          </details>
+          <details id="cache-penetration">
+            <summary><span class="n">6</span>快取穿透（Cache Penetration）：查不到的代碼，為什麼每次都要查資料庫？</summary>
+            <div>
+              <p>有人分享了一個打錯的活動連結。代碼格式正確，卻從未建立。Redis 找不到，資料庫也查無資料，服務回傳 404。若只快取成功的結果，下一位訪客又會走完同一條路。這就是快取穿透。</p>
+              <div class="case-demo" data-comparison>
+                <h4>十秒內依序收到 100 次查詢，資料庫要查幾次？</h4>
+                <div class="btn-row" role="group" aria-label="十秒內依序收到 100 次查詢，資料庫要查幾次？">
+                  <button type="button" class="btn primary" aria-pressed="true" aria-controls="penetration-0">同一代碼</button>
+                  <button type="button" class="btn" aria-pressed="false" aria-controls="penetration-1">同一代碼＋空值快取</button>
+                  <button type="button" class="btn" aria-pressed="false" aria-controls="penetration-2">不同代碼＋空值快取</button>
+                </div>
+                <div aria-live="polite">
+                  <div class="case-result" id="penetration-0">
+                    <strong>資料庫查詢 100 次</strong>
+                    <p>只快取有效網址。每次都查無資料，Redis 始終沒有這個鍵。</p>
+                  </div>
+                  <div class="case-result" id="penetration-1" hidden>
+                    <strong>資料庫查詢 1 次</strong>
+                    <p>第一次查無資料後，把 NOT_FOUND 存入 Redis 30 秒。接下來 99 次都能直接回覆 404。</p>
+                  </div>
+                  <div class="case-result" id="penetration-2" hidden>
+                    <strong>資料庫查詢 100 次</strong>
+                    <p>100 個不存在的代碼各查一次。每次都是新鍵，之前存的 NOT_FOUND 都幫不上忙。</p>
+                  </div>
+                </div>
+              </div>
+              <h4>重複查同一個代碼：空值快取（Negative Caching）</h4>
+              <p>用短 TTL 暫存「確認不存在」。資料庫逾時代表結果未知，不能當成查無資料。若稍後建立這個代碼，記得清除舊的 NOT_FOUND，避免新連結暫時無法使用。</p>
+              <h4>每次都換代碼：布隆過濾器（Bloom Filter）</h4>
+              <p>先把所有有效代碼加入過濾器。查詢時，若結果是「一定不在集合」，就能略過資料庫。若是「可能在集合」，仍要查快取或資料庫，因為可能誤判。新代碼要在啟用前加入。若無法確認清單完整，就回到原本的查詢流程。</p>
+              <h4>先擋掉不必要的流量</h4>
+              <p>先檢查代碼長度與格式，再對異常高頻的請求限流。限制空值快取的容量，避免大量無效代碼擠掉熱門資料。</p>
+              <h4>如何驗證？</h4>
+              <p>分別測試重複代碼與不同代碼，比較回傳 404 的請求中有多少次真的查了資料庫。再建立一個剛才查無資料的代碼，確認它能立即轉址。</p>
+              <h4>穿透、擊穿、雪崩怎麼分？</h4>
+              <p>穿透是資料庫也查不到。擊穿是熱門資料存在，但快取失效時很多人同時回源。雪崩是大量鍵同時失效或整層快取不可用，讓回源流量突然暴增。</p>
+              <p>延伸閱讀：<a href="https://cloud.google.com/cdn/docs/using-negative-caching" target="_blank" rel="noopener">Google Cloud CDN：快取 404 回應</a>、<a href="https://redis.io/docs/latest/develop/data-types/probabilistic/bloom-filter/" target="_blank" rel="noopener">Redis：Bloom Filter</a></p>
             </div>
           </details>
         </div>
