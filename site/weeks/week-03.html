@@ -122,6 +122,10 @@
   #s8-1 .case-options strong { display:block }
   #fanout { border:1px solid var(--separator); box-shadow:none; margin:14px 0 }
   #fanout > div { padding:0 14px 8px }
+  .pattern-pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr)); gap:12px; margin:16px 0 }
+  .pattern-pair .diagram { padding:12px; margin:0 }
+  .pattern-pair .diagram h4 { margin:0 0 10px; font-size:16px }
+  .pattern-pair .diagram svg { min-width:0; max-width:310px }
   #ch10 pre { overflow:auto; padding:14px; background:var(--fill); border-radius:10px }
   #ch10 code { overflow-wrap:anywhere }
   #ch10 .diagram { padding:12px 4px }
@@ -145,6 +149,9 @@
       <a href="#ch3"><span class="dot" style="background:var(--indigo)">3</span>快取放在哪裡？</a>
       <a class="sub" href="#cache-placement">需要所有快取層嗎？</a>
       <a href="#ch4"><span class="dot" style="background:var(--orange)">4</span>讀寫策略</a>
+      <a class="sub" href="#s4-1">讀取時誰負責回填？</a>
+      <a class="sub" href="#s4-2">寫入成功代表什麼？</a>
+      <a class="sub" href="#s4-3">四種策略怎麼搭配？</a>
       <a href="#ch5"><span class="dot" style="background:var(--red)">5</span>過期與失效</a>
       <a href="#ch6"><span class="dot" style="background:var(--orange)">6</span>淘汰策略與 LRU</a>
       <a class="sub" href="#s6-1">讀寫一次，順序怎麼變？</a>
@@ -469,20 +476,78 @@
       <p class="lead">讀取時要決定由誰處理未命中。寫入時則要決定，哪一步完成後才可以向使用者回報成功。</p>
       <div class="section reveal" id="s4-1">
         <h3>讀取時誰負責回填？</h3>
+        <p>假設小美打開影片頁，快取裡找不到影片標題。兩種做法最後都能拿到標題，差別在於誰去查資料庫、把標題存回快取。</p>
+        <div class="pattern-pair">
+          <figure class="diagram"><h4>Cache-aside · 旁路快取</h4>
+            <svg viewBox="0 0 250 218" role="img"><title>Cache-aside 的處理順序</title><desc>應用程式查快取，未命中，應用程式查資料庫，應用程式回填快取，應用程式顯示標題。</desc>
+              <g class="dg-node" data-k="Cache-aside-0"><rect class="dg-box" x="4" y="3" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="22">應用程式查快取，未命中</text></g>
+              <path class="dg-edge" d="M125 41v12"/><path class="dg-arrow" d="M125 61l-5 -8h10Z"/>
+              <g class="dg-node hl" data-k="Cache-aside-1"><rect class="dg-box" x="4" y="61" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="80">應用程式查資料庫</text></g>
+              <path class="dg-edge" d="M125 99v12"/><path class="dg-arrow" d="M125 119l-5 -8h10Z"/>
+              <g class="dg-node hl" data-k="Cache-aside-2"><rect class="dg-box" x="4" y="119" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="138">應用程式回填快取</text></g>
+              <path class="dg-edge" d="M125 157v12"/><path class="dg-arrow" d="M125 177l-5 -8h10Z"/>
+              <g class="dg-node" data-k="Cache-aside-3"><rect class="dg-box" x="4" y="177" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="196">應用程式顯示標題</text></g>
+            </svg>
+          </figure>
+          <figure class="diagram"><h4>Read-through · 穿透式讀取</h4>
+            <svg viewBox="0 0 250 218" role="img"><title>Read-through 的處理順序</title><desc>應用程式查快取，未命中，快取層查資料庫，快取層保存並回傳標題，應用程式顯示標題。</desc>
+              <g class="dg-node" data-k="Read-through-0"><rect class="dg-box" x="4" y="3" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="22">應用程式查快取，未命中</text></g>
+              <path class="dg-edge" d="M125 41v12"/><path class="dg-arrow" d="M125 61l-5 -8h10Z"/>
+              <g class="dg-node hl" data-k="Read-through-1"><rect class="dg-box" x="4" y="61" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="80">快取層查資料庫</text></g>
+              <path class="dg-edge" d="M125 99v12"/><path class="dg-arrow" d="M125 119l-5 -8h10Z"/>
+              <g class="dg-node hl" data-k="Read-through-2"><rect class="dg-box" x="4" y="119" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="138">快取層保存並回傳標題</text></g>
+              <path class="dg-edge" d="M125 157v12"/><path class="dg-arrow" d="M125 177l-5 -8h10Z"/>
+              <g class="dg-node" data-k="Read-through-3"><rect class="dg-box" x="4" y="177" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="196">應用程式顯示標題</text></g>
+            </svg>
+          </figure>
+        </div>
         <p><strong>旁路快取（Cache-aside）</strong> 由應用程式查 Redis。命中就回傳，未命中時查資料庫、設定存活時間（TTL）並回填。好處是能針對不同資料選擇是否存入，也能在回填失敗時直接回傳已查到的結果。代價是每個讀取入口都要遵守相同規則。</p>
         <p><strong>穿透式讀取（Read-through）</strong> 由快取層提供統一的讀取介面。呼叫端只要求一個鍵，由快取層在未命中時載入資料。以 CDN 為例，邊緣節點沒有圖片時可向來源站取得並保存。若載入失敗，需要事先定義逾時與備援行為。</p>
       </div>
       <div class="section reveal" id="s4-2">
         <h3>寫入成功代表什麼？</h3>
+        <p>假設應用程式要把影片的觀看次數加一。兩種做法都把更新交給快取層。請看「回報成功」出現在資料庫寫入之前還是之後。</p>
+        <div class="pattern-pair">
+          <figure class="diagram"><h4>Write-through · 同步寫入</h4>
+            <svg viewBox="0 0 250 218" role="img"><title>Write-through 的處理順序</title><desc>快取層收到更新，快取層寫入資料庫，資料庫確認寫入完成，快取層向應用程式回報成功。</desc>
+              <g class="dg-node" data-k="Write-through-0"><rect class="dg-box" x="4" y="3" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="22">快取層收到更新</text></g>
+              <path class="dg-edge" d="M125 41v12"/><path class="dg-arrow" d="M125 61l-5 -8h10Z"/>
+              <g class="dg-node" data-k="Write-through-1"><rect class="dg-box" x="4" y="61" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="80">快取層寫入資料庫</text></g>
+              <path class="dg-edge" d="M125 99v12"/><path class="dg-arrow" d="M125 119l-5 -8h10Z"/>
+              <g class="dg-node" data-k="Write-through-2"><rect class="dg-box" x="4" y="119" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="138">資料庫確認寫入完成</text></g>
+              <path class="dg-edge" d="M125 157v12"/><path class="dg-arrow" d="M125 177l-5 -8h10Z"/>
+              <g class="dg-node hl" data-k="Write-through-3"><rect class="dg-box" x="4" y="177" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="196">快取層向應用程式回報成功</text></g>
+            </svg>
+          </figure>
+          <figure class="diagram"><h4>Write-behind · 延後寫入</h4>
+            <svg viewBox="0 0 250 218" role="img"><title>Write-behind 的處理順序</title><desc>快取層收到更新，快取層暫存待寫入的變更，快取層向應用程式回報成功，背景工作稍後寫入資料庫。</desc>
+              <g class="dg-node" data-k="Write-behind-0"><rect class="dg-box" x="4" y="3" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="22">快取層收到更新</text></g>
+              <path class="dg-edge" d="M125 41v12"/><path class="dg-arrow" d="M125 61l-5 -8h10Z"/>
+              <g class="dg-node" data-k="Write-behind-1"><rect class="dg-box" x="4" y="61" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="80">快取層暫存待寫入的變更</text></g>
+              <path class="dg-edge" d="M125 99v12"/><path class="dg-arrow" d="M125 119l-5 -8h10Z"/>
+              <g class="dg-node hl" data-k="Write-behind-2"><rect class="dg-box" x="4" y="119" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="138">快取層向應用程式回報成功</text></g>
+              <path class="dg-edge dashed" d="M125 157v12"/><path class="dg-arrow" d="M125 177l-5 -8h10Z"/>
+              <g class="dg-node" data-k="Write-behind-3"><rect class="dg-box" x="4" y="177" width="242" height="38" rx="9"/><text class="dg-text" x="125" y="196">背景工作稍後寫入資料庫</text></g>
+            </svg>
+          </figure>
+        </div>
+        <p><strong>同步寫入（Write-through）</strong>　快取層要等資料庫確認寫入，才向應用程式回報成功。資料庫變慢時，使用者也要等得更久。若只完成部分寫入，還要處理重試或修復副本。</p>
+        <p><strong>延後寫入（Write-behind，也稱 Write-back）</strong>　快取層先記下變更並回報成功，稍後才寫入資料庫。假設原本有 1,000 次觀看，接下來五秒內又有 100 次播放。快取可以先顯示 1,100，資料庫暫時仍是 1,000。背景工作把這 100 次合併成一次加 100 的更新，才讓資料庫追上。</p>
+        <p><strong>如果還沒寫回就當機呢？</strong>　若增量只存在記憶體，已回報成功的 100 次觀看可能遺失。若這些數字會影響分潤，就要在回報成功前把變更寫入可靠的紀錄，並讓重試能辨識已處理的批次，避免重複加總。</p>
+      </div>
+      <div class="section reveal" id="s4-3">
+        <h3>四種策略怎麼搭配？</h3>
         <div class="table-wrap"><table>
-          <thead><tr><th>策略</th><th>寫入順序</th><th>要付出的代價</th></tr></thead>
+          <thead><tr><th>策略</th><th>關鍵差異</th><th>主要代價</th></tr></thead>
           <tbody>
-            <tr><td>更新後失效</td><td>應用程式提交資料庫交易，再刪掉舊鍵</td><td>下一次讀取較慢，刪除失敗時需要重試</td></tr>
-            <tr><td>同步寫入（Write-through）</td><td>透過快取層同步寫到後端，完成後才確認</td><td>寫入要等後端，部分步驟失敗時仍要修復副本</td></tr>
-            <tr><td>延後寫入（Write-back）</td><td>先接受更新，再合併或批次寫回後端</td><td>回應快，但未寫回的更新可能遺失，還要處理重試與順序</td></tr>
+            <tr><td>Cache-aside</td><td>應用程式負責回填</td><td>每個讀取入口都要遵守同一套規則</td></tr>
+            <tr><td>Read-through</td><td>快取層負責回填</td><td>要設定載入邏輯與逾時處理</td></tr>
+            <tr><td>Write-through</td><td>資料庫寫入後才回報成功</td><td>寫入延遲受資料庫影響</td></tr>
+            <tr><td>Write-behind</td><td>先回報成功，再由背景寫回</td><td>資料庫暫時落後，待寫入的資料可能遺失</td></tr>
           </tbody>
         </table></div>
-        <p>修改轉址網址時，先提交資料庫再刪鍵，能避免在提交前的空窗重新讀回舊值。若資料已提交但刪鍵失敗，可在同一筆交易記下待處理的失效事件，交由背景工作重試。</p>
+        <p>讀取和寫入可以分開選。例如，影片標題可用 Cache-aside 讀取，改標題時採用「更新後失效」。觀看次數可用 Read-through 載入，搭配 Write-behind 合併多次更新。</p>
+        <p><strong>更新後失效（Write invalidate）</strong>　以 QR Code 為例，應用程式先提交新網址，再刪掉舊鍵。下一次掃碼才會載入新網址。若需要可靠重試，可在更新網址的同一筆交易中記錄待處理的失效事件。</p>
         <div class="card"><p><strong>練習：</strong> 每次播放都要更新觀看次數。若可以接受數秒延遲，如何降低寫入量？</p>
         <details><summary>查看解析</summary><p> 每台伺服器先彙整同一影片的增量，再批次寫回。若計數會影響結算，要先可靠記錄事件並避免重複計入，不能只靠記憶體裡尚未送出的計數。</p></details></div>
       </div>
